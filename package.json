@@ -12,6 +12,7 @@
     "./shared": "./src/shared/shared.js",
     "./worker": "./src/shared/worker.js",
     "./code-mode": "./src/shared/code-mode.js",
+    "./code-libraries": "./src/shared/code-libraries.js",
     "./ramdisk": "./src/access/ramdisk.js"
   },
   "bin": {

@@ -327,6 +327,13 @@ export {
     startCodeModeWorker,
     codeModeEntry,
 } from '../shared/code-mode.js';
+export {
+    LIBRARY_NAMES,
+    libraryCatalog,
+    libraryAvailable,
+    libraryModule,
+    createLibraryBridge,
+} from '../shared/code-libraries.js';
 
 export {
     CODE_MODE_TOOL,
