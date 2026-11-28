@@ -352,3 +352,11 @@ export {
     createCodeModeRunner,
     codeModeBudgetFor,
 } from '../agent/code-mode.js';
+
+// --- the access of the run as a facility of Code Mode -----------------------------------
+export {
+    ACCESS_FACILITY_NAMES,
+    accessFacilities,
+    accessFacilityCatalog,
+    accessFacilityDescriptions,
+} from '../access/facility.js';

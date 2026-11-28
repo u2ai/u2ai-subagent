@@ -32,7 +32,7 @@ import { normalizeSpec, specBudget, specFiles, specGoal, specMemory, specModel, 
 import { maxOutputFor, writeBudgetFor } from '../config/profiles.js';
 import { FLAG_CANCEL, readSharedBlock } from '../shared/shared.js';
 import { buildModelBody, createModelClient } from '../openai/client.js';
-import { codeModeToolSpec, CODE_MODE_TOOL } from './code-mode.js';
+import { codeModeToolSpec, codeModeInstruction, CODE_MODE_TOOL } from './code-mode.js';
 import { openMemory } from './memory.js';
 import { textPart } from '../openai/parser.js';
 import { textOf } from '../shared/utils.js';
@@ -101,6 +101,13 @@ export function subAgentInstructions(spec) {
     if (shared) blocks.push(shared);
     if (specOutput(spec).writeGate && hasActionTools(specTools(spec))) {
         blocks.push(gateInstruction());
+    }
+    // Code Mode: the model of the sub-agent may write a program instead of calling the
+    // tools one by one. The note tells it how the program works — the tools it may call,
+    // the file system in the memory, the libraries — before it spends a turn on it.
+    const tools = specTools(spec);
+    if (tools.includes(CODE_MODE_TOOL)) {
+        blocks.push(codeModeInstruction(tools.filter((name) => name !== CODE_MODE_TOOL)));
     }
     return blocks.join('\n\n');
 }
