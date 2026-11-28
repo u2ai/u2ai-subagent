@@ -314,6 +314,16 @@ export async function createSubAgent(request = {}) {
 
 export { parentPort };
 
+// --- the memory of the work: the files it made and the answers it gave -----------------
+export {
+    WORK_MEMORY_DIR,
+    memoryDirectory,
+    memoryFilePath,
+    memoryAnswerName,
+    openMemory,
+} from '../agent/memory.js';
+export { normalizeMemory, specMemory } from '../config/spec.js';
+
 // --- Code Mode: the sandbox of the model, and the tool that runs its programs -----------
 export {
     CODE_MODE_VERSION,

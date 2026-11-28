@@ -15,7 +15,7 @@
  * @depends shared/utils
  * @usedBy client/interface, server/interface, config/parser
  * @exports normalizeSpec, specRole, specGoal, specFiles, specTools, specRights, specBudget,
- *          specModel, specTexts, specOutput
+ *          specModel, specTexts, specOutput, normalizeMemory, specMemory
  * @ai.tags subagent, spec, contract
  * @ai.hint pure
  */
@@ -156,7 +156,40 @@ export function normalizeSpec(raw = {}) {
         // the thread reads them from there instead of a copy. A spec that carries no
         // buffer carries its texts inside itself, the way it always did.
         shared: source.shared instanceof SharedArrayBuffer ? source.shared : null,
+        // The memory of the work: the files it made and the answers it gave. The parent
+        // names the directory of the memory, и работа кладёт туда всё, что написала.
+        memory: normalizeMemory(source.memory),
     };
+}
+
+/**
+ * The memory of the work: the directory of it and whether it is on.
+ *
+ * Память без каталога — это память процесса: она живёт, пока живёт поток, и умирает
+ * вместе с ним. Память с каталогом — это память на диске: работа, которую поставили на
+ * паузу и продолжили, находит в ней свои файлы.
+ *
+ * @param {unknown} value the memory of the spec
+ * @returns {{ dir: string, enabled: boolean }}
+ * @exports
+ * @ai.hint pure
+ */
+export function normalizeMemory(value) {
+    const source = recordOf(value);
+    const dir = textOf(source.dir).trim();
+    return { dir, enabled: boolOf(source.enabled, Boolean(dir)) };
+}
+
+/**
+ * The memory of the work, as the spec holds it.
+ *
+ * @param {object} spec
+ * @returns {{ dir: string, enabled: boolean }}
+ * @exports
+ * @ai.hint pure
+ */
+export function specMemory(spec) {
+    return normalizeMemory(spec?.memory);
 }
 
 /**

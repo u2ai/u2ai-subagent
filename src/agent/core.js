@@ -28,11 +28,12 @@
  * @ai.hint io
  */
 
-import { normalizeSpec, specBudget, specFiles, specGoal, specModel, specOutput, specRights, specRole, specTexts, specTools } from '../config/spec.js';
+import { normalizeSpec, specBudget, specFiles, specGoal, specMemory, specModel, specOutput, specRights, specRole, specTexts, specTools } from '../config/spec.js';
 import { maxOutputFor, writeBudgetFor } from '../config/profiles.js';
 import { FLAG_CANCEL, readSharedBlock } from '../shared/shared.js';
 import { buildModelBody, createModelClient } from '../openai/client.js';
 import { codeModeToolSpec, CODE_MODE_TOOL } from './code-mode.js';
+import { openMemory } from './memory.js';
 import { textPart } from '../openai/parser.js';
 import { textOf } from '../shared/utils.js';
 import {
@@ -45,6 +46,33 @@ import {
     isReadOnlyTool,
     isWriteTool,
 } from './gate.js';
+
+/**
+ * The write tools that name the path of the file they write.
+ *
+ * `delete_file` and `make_dir` are writes too, but there is no text of them to keep:
+ * the memory holds the text of the files, not the fact of their absence.
+ */
+const WRITE_TOOLS_WITH_PATH = Object.freeze(new Set(['write_file', 'replace_text', 'patch_file']));
+
+/**
+ * The path of the file that a write call writes.
+ *
+ * `write_file` names the path in `path`, `replace_text` and `patch_file` name it in
+ * `path` too. A call that names no path writes nothing the memory could keep.
+ *
+ * @param {object} call the call of the model
+ * @returns {string} the path of the file, relative to the project, or an empty string
+ * @exports
+ * @ai.hint pure
+ */
+export function pathOfWrite(call = {}) {
+    const name = String(call?.name ?? '').trim();
+    if (!WRITE_TOOLS_WITH_PATH.has(name)) return '';
+    const rel = textOf(call?.arguments?.path).trim();
+    if (!rel) return '';
+    return rel.replace(/\\/g, '/').replace(/^\.\//, '');
+}
 
 /**
  * The instructions of a sub-agent: the role it inherited, plus the goal of the work.
@@ -255,6 +283,11 @@ export async function runSubAgent({ spec: rawSpec, client: given = null, onCall 
     // not close it.
     const tools = specTools(spec);
     const gated = output.writeGate && hasActionTools(tools);
+    // The memory of the work: the files it made and the answer it gave. The parent names
+    // the directory of the memory in the spec; без каталога память живёт только в
+    // процессе, и работа, которую поставили на паузу, её не найдёт.
+    const memorySpec = specMemory(spec);
+    const memory = memorySpec.enabled ? openMemory({ root: memorySpec.dir }) : null;
     // The estimate of the size of the write that the model gave at the gate: it sizes the
     // budget of the write turn, and it is null when the model said nothing.
     let writeEstimate = null;
@@ -390,6 +423,14 @@ export async function runSubAgent({ spec: rawSpec, client: given = null, onCall 
                 // A write is done: the turns after it are the turns of the answer, and the
                 // answer keeps the full cap.
                 if (!result.handled && isWriteTool(call.name)) phase = 'answer';
+                // The file the sub-agent wrote goes into the memory of the work: the work
+                // that was cut before the answer reached the parent still owns the file,
+                // and a continued work finds it there.
+                if (!result.handled && isWriteTool(call.name)) {
+                    const rel = pathOfWrite(call);
+                    const text = textOf(call.arguments?.content ?? '');
+                    if (rel && text) await memory?.put?.(rel, text);
+                }
             }
             if (turn.calls.length) {
                 emit({
@@ -416,6 +457,19 @@ export async function runSubAgent({ spec: rawSpec, client: given = null, onCall 
         || (stopped === 'failed' ? `The sub-agent stopped: ${error}` : 'The sub-agent gave no answer.');
     const files = specFiles(spec);
     const ok = stopped === 'completed' && !error;
+    // The answer of the work goes into the memory: работа, которую продолжили, не
+    // платит за ответ, который у неё уже есть.
+    if (memory) {
+        await memory.answer(goal, {
+            role,
+            goal,
+            report,
+            files,
+            ok,
+            stopped,
+            at: new Date().toISOString(),
+        }).catch(() => {});
+    }
     emit({
         type: 'status',
         role,
