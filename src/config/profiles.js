@@ -141,11 +141,11 @@ export function writeBudgetFor(model, config = null, requested = null, estimate 
     const cap = maxOutputFor(model, config, requested);
     if (cap === null) return null;
     // A fraction is rounded up: the estimate is a wish, and the round must not cut it.
-    const wanted = Math.ceil(Math.sqrt(Number(estimate) / cap) * cap);
+    const wanted = Math.round(Math.pow(Number(estimate) / cap, 1 / 1.5) * cap);
     // No estimate, a broken one, or one that is not positive: the whole cap.
     if (!Number.isFinite(wanted) || wanted <= 0) return cap;
-    // The estimate is clamped into the band: a quarter of the cap at the bottom, the cap at
+    // The estimate is clamped into the band: the half of the cap at the bottom, the cap at
     // the top.
-    const floor = Math.ceil(cap * WRITE_ESTIMATE_FLOOR);
+    const floor = Math.round(cap * WRITE_ESTIMATE_FLOOR);
     return Math.min(Math.max(wanted, floor), cap);
 }
