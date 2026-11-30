@@ -434,9 +434,15 @@ export async function runSubAgent({ spec: rawSpec, client: given = null, onCall 
             }
             turns += 1;
             emit({ type: 'status', role, name: textOf(spec.name), turn: turns, status: 'working' });
-            // The budget of the turn. The inspection turn (the gate is closed) has the
-            // reduced one; the write turn (the gate is open, the work is not done) has the
-            // budget the estimate earned; the answer turn has the full one.
+            // The budget of the turn follows **what the turn does**, not the gate:
+            //
+            //   - the inspection (the gate is closed) reads — the reduced budget;
+            //   - the write (the work is not done) writes — the budget the estimate earned;
+            //   - the answer reports — the full cap.
+            //
+            // The write window is **not held open**: the gate opens the tools and they
+            // stay on the table, and a turn that only reads between them used to cost as
+            // much as a write.
             const writing = writeReady && gated && phase === 'work';
             const maxOutputTokens = writing
                 ? writeBudgetFor(model, caps, output.maxOutputTokens, writeEstimate)
