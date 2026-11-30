@@ -36,9 +36,13 @@ import { codeModeToolSpec, codeModeInstruction, CODE_MODE_TOOL } from './code-mo
 import { openMemory } from './memory.js';
 import { textPart } from '../openai/parser.js';
 import { textOf } from '../shared/utils.js';
+import { BACK_REQUEST_LIMIT, runBackRequest } from './back-request.js';
 import {
     WRITE_READY_NAME,
     WRITE_READY_TOOL,
+    backRequestAnswer,
+    backRequestOf,
+    contentOf,
     estimateOf,
     gateAnswer,
     gateInstruction,
@@ -302,6 +306,8 @@ export async function runSubAgent({ spec: rawSpec, client: given = null, onCall 
     let writeBudget = null;
     // The gate is open when the model called it.
     let writeReady = false;
+    // Сколько обратных запросов сделал суб-агент: их число ограничено.
+    let backRequests = 0;
     // The phase of the work: `work` while the files of the goal are still to be written,
     // `answer` after the write. The answer is not the write: the turn of the answer keeps
     // the full cap, whatever the budget of the write was.
@@ -319,9 +325,9 @@ export async function runSubAgent({ spec: rawSpec, client: given = null, onCall 
      * gate together with a write is told to write in the next turn.
      * @param {object} call the call of the model
      * @param {{ readyAtTurnStart: boolean }} state the state of the turn
-     * @returns {{ handled: boolean, output: string }}
+     * @returns {Promise<{ handled: boolean, output: string }>}
      */
-    const intercept = (call, { readyAtTurnStart } = {}) => {
+    const intercept = async (call, { readyAtTurnStart } = {}) => {
         if (!gated) return { handled: false, output: '' };
         if (call?.name === WRITE_READY_NAME) {
             if (!writeReady) {
@@ -341,6 +347,49 @@ export async function runSubAgent({ spec: rawSpec, client: given = null, onCall 
                     outputTokens: writeEstimate,
                     maxOutputTokens: writeBudget,
                 });
+            }
+            // **Обратный запрос.** Модель назвала файл и то, что в нём должно быть, —
+            // и тогда запись делает дом: узкий запрос модели, ответ кладётся на диск,
+            // и текст файла не проходит через контекст суб-агента.
+            const back = backRequestOf(call.arguments);
+            if (back.wanted && backRequests < BACK_REQUEST_LIMIT) {
+                backRequests += 1;
+                const done = await runBackRequest({
+                    client,
+                    model,
+                    effort: client?.config?.effort ?? null,
+                    path: back.path,
+                    prompt: back.prompt,
+                    goal: textOf(spec.goal),
+                    files: specFiles(spec),
+                    budget: writeBudget,
+                    signal,
+                    write: async (rel, content) => {
+                        const answer = await onCall?.({
+                            name: 'write_file',
+                            arguments: { path: rel, content },
+                        });
+                        return typeof answer === 'string' ? answer : '';
+                    },
+                });
+                emit({
+                    type: 'status',
+                    role,
+                    name: textOf(spec.name),
+                    turn: turns,
+                    status: done.ok ? 'back_request' : 'back_request_failed',
+                    path: done.path,
+                    bytes: done.bytes,
+                });
+                if (done.ok) {
+                    // The file is on the disk: the work of the sub-agent is done for it.
+                    const rel = done.path;
+                    const text = done.content;
+                    if (rel && text) await memory?.put?.(rel, text);
+                    written.push(`The file ${rel} is written by the back request.`);
+                    phase = 'answer';
+                }
+                return { handled: true, output: `${gateAnswer(writeBudget, writeEstimate)} ${backRequestAnswer(done)}` };
             }
             return { handled: true, output: gateAnswer(writeBudget, writeEstimate) };
         }

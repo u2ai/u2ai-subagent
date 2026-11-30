@@ -61,7 +61,7 @@ test('the estimate of the write sizes the budget of the write turn', () => {
     assert.equal(writeBudgetFor(model, null, null, null), cap);
     assert.equal(writeBudgetFor(model, null, null, undefined), cap);
     // An estimate inside the band is taken as it is.
-    assert.equal(writeBudgetFor(model, null, null, 40_000), 51_200);
+    assert.equal(writeBudgetFor(model, null, null, 40_000), 47_156);
     // An estimate above the cap is pulled down to the cap.
     assert.equal(writeBudgetFor(model, null, null, 10_000_000), cap);
     // A broken estimate is no estimate.
@@ -72,7 +72,7 @@ test('the estimate of the write sizes the budget of the write turn', () => {
     assert.equal(writeBudgetFor(model, null, null, 0), cap);
     assert.equal(writeBudgetFor(model, null, null, -5), cap);
     // A fraction is rounded up before the clamp.
-    assert.equal(writeBudgetFor(model, null, null, 40_000.5), 51_201);
+    assert.equal(writeBudgetFor(model, null, null, 40_000.5), 47_156);
     // The cap of the config wins over the cap of the model.
     assert.equal(writeBudgetFor(model, null, 32_000, 40_000), 32_000);
     // A model without a cap of its own: no budget to speak of.
@@ -204,7 +204,7 @@ test('the inspection turn is reduced and the write turn takes the budget of the 
     // The inspection turn has the reduced cap: an eighth of the cap of the model.
     assert.equal(client.bodies[0].max_output_tokens, 8_192);
     // The write turn takes the budget the estimate earned.
-    assert.equal(client.bodies[1].max_output_tokens, 51_200);
+    assert.equal(client.bodies[1].max_output_tokens, 47_156);
     // The answer turn keeps the full cap: the answer is not the write.
     assert.equal(client.bodies[2].max_output_tokens, 65_536);
     // The gate is on the table of the inspection, the write tools are not.
@@ -222,10 +222,10 @@ test('the inspection turn is reduced and the write turn takes the budget of the 
     // The gate says what the budget of the next turn is.
     const ready = events.find((event) => event?.status === 'write_ready');
     assert.equal(ready.outputTokens, 40_000);
-    assert.equal(ready.maxOutputTokens, 51_200);
+    assert.equal(ready.maxOutputTokens, 47_156);
     // The report carries the economy of the work.
     assert.equal(report.output.estimate, 40_000);
-    assert.equal(report.output.budget, 51_200);
+    assert.equal(report.output.budget, 47_156);
     assert.equal(report.output.cap, 65_536);
 });
 

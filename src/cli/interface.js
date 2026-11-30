@@ -201,6 +201,15 @@ export async function main(argv = [], options = {}) {
                 out(`[${event.role}] ворота записи${turn}: ${estimate ? `оценка ${estimate} → ${budget}` : `весь потолок ${budget}`} токенов`);
                 return;
             }
+            // Обратный запрос: дом спросил модель об одном файле и записал его сам.
+            if (event.status === 'back_request') {
+                out(`[${event.role}] обратный запрос${turn}: ${event.path ?? ''} записан (${event.bytes ?? 0} байт)`);
+                return;
+            }
+            if (event.status === 'back_request_failed') {
+                out(`[${event.role}] обратный запрос${turn}: ${event.path ?? ''} не записан`);
+                return;
+            }
             out(`[${event.role}] ${event.status}${turn}${tools}`);
         };
         if (transport === 'thread') {

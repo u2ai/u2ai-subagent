@@ -63,6 +63,27 @@ The estimate is a wish, not a fact, and the clamp is what makes it safe to take:
 that underestimates cannot starve its own write, and a model that overestimates cannot buy
 more than the cap.
 
+### The back request — the gate writes the file
+
+The gate can do more than open. The model may name `path` and `prompt` together in
+`write_ready`: the path of one file of the goal, and what that file must contain. The run
+then asks the model for the text of that file — a narrow request, of one file — and writes
+it on the disk itself, through the same `write_file` the sub-agent would have called.
+
+The file lands on the disk either way. What changes is the price of it: the narrow request
+carries the file, the task and the goal — not the whole history of the reading — and the
+text of the file never enters the context of the sub-agent at all. It goes from the model
+to the disk.
+
+So the shift is from **explicit** to **partly implicit**: the sub-agent does not write the
+file, it asks for the write, and the write happens on its word. The explicit `write_file`
+stays — its priority is lower now — and it is still the right tool for a change in a
+specific place of a file that already exists.
+
+A back request that fails does not lie: the file is not written, and the sub-agent is told
+why. A sub-agent may make three back requests per goal; one that makes them without end is
+paying twice for one file.
+
 The parent writes the economy of the sub-agent down in the spec:
 
 ```js

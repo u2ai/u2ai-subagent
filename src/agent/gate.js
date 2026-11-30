@@ -23,9 +23,11 @@
  * @depends none
  * @usedBy agent/core
  * @exports WRITE_READY_TOOL, WRITE_READY_NAME, READ_ONLY_TOOLS, WRITE_TOOLS, isReadOnlyTool,
- *          isWriteTool, hasWriteTools, hasActionTools, gateInstruction, gateAnswer, estimateOf
+ *          isWriteTool, hasWriteTools, hasActionTools, gateInstruction, gateAnswer, estimateOf,
+ *          backRequestOf, contentOf, backRequestAnswer
  * @ai.tags subagent, gate, budget
  * @ai.hint pure
+ * @changed 2026-11-30 Обратный запрос: ворота пишут файл сами, по словам модели.
  */
 
 /** The name of the tool of the gate. */
@@ -45,10 +47,13 @@ export const WRITE_READY_TOOL = Object.freeze({
     name: WRITE_READY_NAME,
     description: 'INTERNAL WRITE GATE — not delegation. Call this exact tool name after the inspection '
         + 'to unlock your own file-writing tools on the next turn. It writes no files and starts no other '
-        + 'role. Then write the files of the goal with write_file — every file of the goal may be written '
-        + 'in that one turn, several write_file calls together. You may name `outputTokens`: how many output '
+        + 'role. You may name `outputTokens`: how many output '
         + 'tokens the write of the goal is expected to take. It sizes the budget of the write turn — the '
-        + 'run clamps it into a band, so an honest guess costs you nothing and a wild one buys you nothing.',
+        + 'run clamps it into a band, so an honest guess costs you nothing and a wild one buys you nothing. '
+        + 'You may name `path` and `prompt` together: the run then asks the model for the text of that '
+        + 'file and writes it for you, and the text never passes through your context. That is the '
+        + 'cheapest way to write a file, and it is what you should do by default; write it yourself with '
+        + '`write_file` only when you have to change a specific place of a file that already exists.',
     parameters: {
         type: 'object',
         properties: {
@@ -57,6 +62,19 @@ export const WRITE_READY_TOOL = Object.freeze({
                 description: 'Your estimate of the size of the write of this goal, in output tokens. How many '
                     + 'tokens the files of the goal will take to write. Leave it out if you do not know: the '
                     + 'write turn then gets the whole budget.',
+            },
+            path: {
+                type: 'string',
+                description: 'The path of one file of the goal, relative to the project. Name it together '
+                    + 'with `prompt`, and the run writes that file for you.',
+            },
+            prompt: {
+                type: 'string',
+                description: 'What the file must contain, in your own words: the task of this one file, '
+                    + 'the rules it must follow and what it has to do. Name it together with `path`. The '
+                    + 'run asks the model for the text of the file and writes it on the disk under that '
+                    + 'path — the text never passes through your context, and the write costs a narrow '
+                    + 'request instead of a whole turn of yours.',
             },
         },
         required: [],
@@ -148,6 +166,12 @@ export function gateInstruction() {
         + 'of the goal will take. It sizes the budget of the write turn — the run clamps it into a band, '
         + 'so an honest guess costs you nothing. If you do not know the size, leave the field out: the '
         + 'write turn then gets the whole budget.',
+        'In `write_ready` you may also name `path` and `prompt` together: the path of one file of the '
+        + 'goal, and what that file must contain. The run then asks the model for the text of the file '
+        + 'and writes it on the disk itself — the text never passes through your context, and the write '
+        + 'costs a narrow request instead of a whole turn of yours. Prefer it to `write_file`: the file '
+        + 'is written either way, and the back request is cheaper. Write the file yourself only when you '
+        + 'have to change a specific place of a file that already exists, or when the back request failed.',
     ].join('\n\n');
 }
 
@@ -184,4 +208,72 @@ export function estimateOf(arguments_ = null) {
     const raw = arguments_?.outputTokens;
     const estimate = Number(raw);
     return Number.isFinite(estimate) && estimate > 0 ? estimate : null;
+}
+
+/**
+ * What the model said at the gate about a back request.
+ *
+ * A back request is a request for a write: the model names the file and what it must
+ * contain, and the run asks the model for the text of the file and writes it. The text
+ * never passes through the context of the sub-agent — it goes from the model to the disk.
+ *
+ * @param {object} [arguments_] the arguments of the call
+ * @returns {{ prompt: string, path: string, wanted: boolean }}
+ * @exports
+ * @ai.hint pure
+ */
+export function backRequestOf(arguments_ = null) {
+    const args = arguments_ && typeof arguments_ === 'object' ? arguments_ : {};
+    const prompt = String(args?.prompt ?? '').trim();
+    const path = String(args?.path ?? '').trim();
+    return { prompt, path, wanted: Boolean(prompt && path) };
+}
+
+/**
+ * The text of the file out of the answer of the model.
+ *
+ * The answer is not obliged to be JSON: the house reads it in whatever form it came.
+ *
+ * @param {object} answer the answer of the model
+ * @returns {string}
+ * @exports
+ * @ai.hint pure
+ */
+export function contentOf(answer = null) {
+    const raw = String(answer?.text ?? '');
+    const trimmed = raw.trim();
+    if (!trimmed) return '';
+    if (trimmed.startsWith('{')) {
+        try {
+            const parsed = JSON.parse(trimmed);
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                for (const key of ['content', 'file', 'text', 'code']) {
+                    const value = parsed[key];
+                    if (typeof value === 'string' && value.trim()) return value;
+                }
+            }
+        } catch {
+            // Это не JSON: ответ идёт как текст.
+        }
+    }
+    const fence = /```[a-z0-9+#-]*\s*\n([\s\S]*?)```/i.exec(trimmed);
+    if (fence) return fence[1].replace(/\n+$/, '');
+    return raw;
+}
+
+/**
+ * The answer of the gate after a back request.
+ *
+ * @param {{ ok?: boolean, path?: string, bytes?: number, error?: string|null }} result
+ * @returns {string}
+ * @exports
+ * @ai.hint pure
+ */
+export function backRequestAnswer(result = {}) {
+    if (result?.ok) {
+        return `Write-ready. The file ${result.path} is written (${result.bytes} bytes) — it is on the disk.`;
+    }
+    const reason = String(result?.error ?? 'the request failed');
+    return `Write-ready, but the file was not written: ${reason}. `
+        + 'Write it yourself with `write_file` if you can, or say what went wrong in the report.';
 }
