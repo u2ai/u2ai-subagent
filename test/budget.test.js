@@ -47,8 +47,8 @@ test('the cap of a request is the cap of the model, and the parent may lower it'
 
 test('the inspection turn has an eighth of the cap', () => {
     const model = 'google/gemini-4-hydrogen';
-    assert.equal(maxOutputFor(model, null, null, { readOnly: true }), 8_192);
-    assert.equal(maxOutputFor(model, null, 32_000, { readOnly: true }), 4_000);
+    assert.equal(maxOutputFor(model, null, null, { readOnly: true }), 10_240);
+    assert.equal(maxOutputFor(model, null, 32_000, { readOnly: true }), 5_000);
     assert.equal(maxOutputFor(model), 65_536, 'the write-ups keep the full cap');
     // The floor of the reduced cap: a tiny cap still leaves something to say.
     assert.equal(maxOutputFor(model, null, 16, { readOnly: true }), 4);
@@ -202,7 +202,7 @@ test('the inspection turn is reduced and the write turn takes the budget of the 
     });
     assert.equal(report.ok, true);
     // The inspection turn has the reduced cap: an eighth of the cap of the model.
-    assert.equal(client.bodies[0].max_output_tokens, 8_192);
+    assert.equal(client.bodies[0].max_output_tokens, 10_240);
     // The write turn takes the budget the estimate earned.
     assert.equal(client.bodies[1].max_output_tokens, 47_156);
     // The answer turn keeps the full cap: the answer is not the write.
@@ -331,6 +331,6 @@ test('the cap of the parent wins over the cap of the model', async () => {
         onCall: async () => 'Written: main.scss',
     });
     // The cap of the parent is the cap of every turn.
-    assert.equal(client.bodies[0].max_output_tokens, 2_048);
+    assert.equal(client.bodies[0].max_output_tokens, 2_560);
     assert.equal(client.bodies[1].max_output_tokens, 16_384);
 });

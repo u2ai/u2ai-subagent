@@ -105,7 +105,7 @@ export function maxOutputFor(model, config = null, requested = null, { readOnly 
     const cap = Number.isSafeInteger(requested) && requested > 0
         ? (profile.maxOutput > 0 ? Math.min(requested, profile.maxOutput) : requested)
         : (profile.maxOutput > 0 ? profile.maxOutput : null);
-    if (readOnly && cap !== null) return Math.max(4, Math.floor(cap / 8));
+    if (readOnly && cap !== null) return Math.max(4, Math.floor(cap / 6.4));
     return cap;
 }
 
