@@ -18,6 +18,7 @@ import {
     runCodeMode,
     runCodeModeWorker,
 } from '../src/shared/code-mode.js';
+import { codeModeInstruction } from '../src/agent/code-mode.js';
 
 test('the spec of Code Mode has every field', () => {
     const spec = createCodeModeSpec({
@@ -38,6 +39,18 @@ test('the spec of Code Mode has every field', () => {
     assert.equal(bare.code, '');
     assert.deepEqual(bare.tools, []);
     assert.equal(bare.timeoutMs, CODE_MODE_LIMITS.timeoutMs);
+});
+
+test('the note of Code Mode names the libraries of the plain data', () => {
+    const note = codeModeInstruction(['read_file']);
+    // Модель должна знать, что есть библиотеки без хэндлов: математика, пиксели,
+    // цвета и форматы.
+    assert.match(note, /math/);
+    assert.match(note, /pixels/);
+    assert.match(note, /colors/);
+    assert.match(note, /formats/);
+    // И что они принимают плоские данные, а не объекты с прототипами.
+    assert.match(note, /plain data/i);
 });
 
 test('a program runs in the sandbox and calls the tools of the parent', async () => {

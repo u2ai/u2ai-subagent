@@ -42,11 +42,26 @@ test('a call that names nothing is refused', async () => {
     assert.match(answer.error, /names nothing/);
 });
 
+/**
+ * The first native library that is really there.
+ *
+ * The house has libraries of two kinds: the **native** ones (the canvas, the wasm of
+ * ImageMagick, openvector) — их вызовы дают хэндлы, — и the **фасады плоских данных**
+ * (математика, пиксели, цвета, форматы), у которых хэндлов нет вовсе. Тест о хэндлах
+ * берёт native-библиотеку: у фасада хэндла быть не может.
+ *
+ * @param {object[]} catalog the catalogue of the bridge
+ * @returns {object|null}
+ */
+function nativePresent(catalog) {
+    return catalog.find((entry) => entry.available && entry.plain === false) ?? null;
+}
+
 test('a member that does not exist is refused', async () => {
     const bridge = createLibraryBridge({});
-    // The library that is really there: the package may not have the canvas.
+    // The native library that is really there: the package may not have the canvas.
     const catalog = await bridge.catalog();
-    const present = catalog.find((entry) => entry.available);
+    const present = nativePresent(catalog);
     if (!present) {
         // Nothing is installed here: the answer says so, and it is honest.
         const answer = JSON.parse(await bridge.call('canvas.createCanvas', '[]'));
@@ -62,7 +77,7 @@ test('a member that does not exist is refused', async () => {
 test('a native handle never leaves the host', async () => {
     const bridge = createLibraryBridge({});
     const catalog = await bridge.catalog();
-    const present = catalog.find((entry) => entry.available);
+    const present = nativePresent(catalog);
     if (!present) return;
     const made = JSON.parse(await bridge.call(`${present.name}.CoreSession`, JSON.stringify([])));
     assert.equal(made.ok, true);
@@ -76,7 +91,7 @@ test('a native handle never leaves the host', async () => {
 test('a handle is used by its id in the path of the next call', async () => {
     const bridge = createLibraryBridge({});
     const catalog = await bridge.catalog();
-    const present = catalog.find((entry) => entry.available);
+    const present = nativePresent(catalog);
     if (!present) return;
     const made = JSON.parse(await bridge.call(`${present.name}.CoreSession`, JSON.stringify([])));
     const id = made.value;
