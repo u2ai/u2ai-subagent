@@ -95,6 +95,40 @@ test('the RAM-FS writes the text as the text', async () => {
     assert.deepEqual(report.value.listing, ['hello.txt']);
 });
 
+test('the synchronous calls of the VFS work as well as the asynchronous ones', async () => {
+    // **Это ловушка, и она стоила работы.** После монтирования сам экземпляр VFS
+    // отвечает `ENOENT` на свой корень — и синхронные вызовы не исключение. Если они
+    // идут через экземпляр, а не через точку монтирования, они молча ломаются.
+    const report = await runCodeModeWorker({
+        spec: {
+            vfs: true,
+            code: `
+                if (!vfs.available) return { skipped: vfs.reason };
+                await vfs.mkdir('/sync', { recursive: true });
+                vfs.writeTextSync('/sync/hello.txt', 'Hello sync');
+                const text = vfs.readTextSync('/sync/hello.txt');
+                const listing = vfs.readdirSync('/sync');
+                const exists = vfs.existsSync('/sync/hello.txt');
+                const missing = vfs.existsSync('/sync/nope.txt');
+                const stat = vfs.statSync('/sync/hello.txt');
+                return { text, listing, exists, missing, size: stat.size };
+            `,
+            tools: [],
+        },
+        onCall: async () => 'ok',
+    });
+    assert.equal(report.ok, true, report.error ?? '');
+    if (report.value.skipped) {
+        assert.match(report.value.skipped, /not available/i);
+        return;
+    }
+    assert.equal(report.value.text, 'Hello sync');
+    assert.deepEqual(report.value.listing, ['hello.txt']);
+    assert.equal(report.value.exists, 'true');
+    assert.equal(report.value.missing, 'false');
+    assert.equal(report.value.size, 'Hello sync'.length);
+});
+
 test('the program may not walk out of the sandbox through the VFS', async () => {
     const report = await runCodeModeWorker({
         spec: {
