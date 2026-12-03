@@ -82,7 +82,13 @@ export const WRITE_READY_TOOL = Object.freeze({
     },
 });
 
-/** The tools that only read. */
+/**
+ * The tools that only read.
+ *
+ * The list is the base of the house: the file tools and the memory. A system that brings
+ * its own tools says in its namespace what they do — see `toolRegistry` in
+ * `config/namespaces`.
+ */
 export const READ_ONLY_TOOLS = Object.freeze([
     'list_files', 'read_file', 'find_line', 'search_files',
     'read_skill', 'call_ai_memory',
@@ -95,24 +101,40 @@ export const WRITE_TOOLS = Object.freeze([
 
 /**
  * Is this tool one that only reads?
+ *
+ * The registry of the spec wins over the base of the house: a system that brings its own
+ * tools says what they do.
+ *
  * @param {string} name the name of the tool
+ * @param {{ readOnly?: Set<string>, write?: Set<string> }} [registry] the registry of the spec
  * @returns {boolean}
  * @exports
  * @ai.hint pure
  */
-export function isReadOnlyTool(name) {
-    return READ_ONLY_TOOLS.includes(String(name ?? '').trim());
+export function isReadOnlyTool(name, registry = null) {
+    const tool = String(name ?? '').trim();
+    if (registry?.write?.has(tool)) return false;
+    if (registry?.readOnly?.has(tool)) return true;
+    return READ_ONLY_TOOLS.includes(tool);
 }
 
 /**
  * Is this tool one that writes?
+ *
+ * The registry of the spec wins over the base of the house: a tool a namespace marked as
+ * writing writes, and a tool a namespace marked as reading does not.
+ *
  * @param {string} name the name of the tool
+ * @param {{ readOnly?: Set<string>, write?: Set<string> }} [registry] the registry of the spec
  * @returns {boolean}
  * @exports
  * @ai.hint pure
  */
-export function isWriteTool(name) {
-    return WRITE_TOOLS.includes(String(name ?? '').trim());
+export function isWriteTool(name, registry = null) {
+    const tool = String(name ?? '').trim();
+    if (registry?.write?.has(tool)) return true;
+    if (registry?.readOnly?.has(tool)) return false;
+    return WRITE_TOOLS.includes(tool);
 }
 
 /**
@@ -121,13 +143,14 @@ export function isWriteTool(name) {
  * A sub-agent that only reads has no gate: there is nothing to unlock, and the reduced
  * budget of the inspection would be a punishment for a read-only work.
  * @param {string[]} names the tools of the sub-agent
+ * @param {{ readOnly?: Set<string>, write?: Set<string> }} [registry] the registry of the spec
  * @returns {boolean}
  * @exports
  * @ai.hint pure
  */
-export function hasWriteTools(names = []) {
+export function hasWriteTools(names = [], registry = null) {
     const list = Array.isArray(names) ? names : [];
-    return list.some((name) => isWriteTool(name));
+    return list.some((name) => isWriteTool(name, registry));
 }
 
 /**
@@ -137,13 +160,14 @@ export function hasWriteTools(names = []) {
  * command tool has a gate, even though the command is not in the list of the writing
  * tools. A sub-agent with only the read tools has nothing to unlock.
  * @param {string[]} names the tools of the sub-agent
+ * @param {{ readOnly?: Set<string>, write?: Set<string> }} [registry] the registry of the spec
  * @returns {boolean}
  * @exports
  * @ai.hint pure
  */
-export function hasActionTools(names = []) {
+export function hasActionTools(names = [], registry = null) {
     const list = Array.isArray(names) ? names : [];
-    return list.some((name) => !isReadOnlyTool(name));
+    return list.some((name) => !isReadOnlyTool(name, registry));
 }
 
 /**

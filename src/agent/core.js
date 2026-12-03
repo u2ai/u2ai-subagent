@@ -33,6 +33,8 @@ import { maxOutputFor, writeBudgetFor } from '../config/profiles.js';
 import { FLAG_CANCEL, readSharedBlock } from '../shared/shared.js';
 import { buildModelBody, createModelClient } from '../openai/client.js';
 import { codeModeToolSpec, codeModeInstruction, CODE_MODE_TOOL } from './code-mode.js';
+import { toolSpecOf } from './tools.js';
+import { dataOfNamespaces, roleContractOf, toolRegistry } from '../config/namespaces.js';
 import { openMemory } from './memory.js';
 import { textPart } from '../openai/parser.js';
 import { textOf } from '../shared/utils.js';
@@ -103,7 +105,18 @@ export function subAgentInstructions(spec) {
     if (inherited) blocks.push(inherited);
     const shared = texts.notes.trim();
     if (shared) blocks.push(shared);
-    if (specOutput(spec).writeGate && hasActionTools(specTools(spec))) {
+    // The role of the spec may be an **executor**: the contract of the role — the
+    // instructions and the schema of the answer — lives in the namespace of the system it
+    // belongs to. The instructions of the contract are spoken by the sub-agent as they
+    // are: the role of the system is the voice of the model.
+    const contract = roleContractOf(spec, specRole(spec));
+    if (contract?.instructions) blocks.push(contract.instructions);
+    // The data of the namespaces: the texts the systems share — the notes, the maps, the
+    // contracts of the house.
+    for (const item of dataOfNamespaces(spec)) {
+        if (item.text.trim()) blocks.push(item.text);
+    }
+    if (specOutput(spec).writeGate && hasActionTools(specTools(spec), toolRegistry(spec))) {
         blocks.push(gateInstruction());
     }
     // Code Mode: the model of the sub-agent may write a program instead of calling the
@@ -185,12 +198,10 @@ export async function subAgentTurn({
                 // Code Mode has its own spec too: the model writes a program, and it has
                 // to know what the program may call and what it may not.
                 : name === CODE_MODE_TOOL ? codeModeToolSpec()
-                    : {
-                        type: 'function',
-                        name,
-                        description: `The tool ${name} of the project.`,
-                        parameters: { type: 'object', properties: {}, additionalProperties: true },
-                    }
+                    // A tool of a namespace carries its own spec: the description and the
+                    // schema of the arguments. A tool the house does not know keeps the
+                    // blank spec — the parent runs it, and the parent knows it.
+                    : toolSpecOf(spec, name)
         )),
         schema: schema === undefined ? (spec?.role?.schema ?? null) : schema,
         schemaName: spec?.role?.schemaName ?? 'response',
@@ -293,7 +304,10 @@ export async function runSubAgent({ spec: rawSpec, client: given = null, onCall 
     // The gate: the sub-agent has one when it has a tool that acts and the parent did
     // not close it.
     const tools = specTools(spec);
-    const gated = output.writeGate && hasActionTools(tools);
+    // The registry of the tools: the namespaces of the house say what their tools do, and
+    // the base of the house keeps the behaviour of the tools nobody named.
+    const registry = toolRegistry(spec);
+    const gated = output.writeGate && hasActionTools(tools, registry);
     // The memory of the work: the files it made and the answer it gave. The parent names
     // the directory of the memory in the spec; без каталога память живёт только в
     // процессе, и работа, которую поставили на паузу, её не найдёт.
@@ -394,7 +408,7 @@ export async function runSubAgent({ spec: rawSpec, client: given = null, onCall 
             return { handled: true, output: gateAnswer(writeBudget, writeEstimate) };
         }
         // A write in the turn of the inspection is refused: the gate opens the next turn.
-        if (!readyAtTurnStart && isWriteTool(call?.name)) {
+        if (!readyAtTurnStart && isWriteTool(call?.name, registry)) {
             return {
                 handled: true,
                 output: writeReady
@@ -450,7 +464,7 @@ export async function runSubAgent({ spec: rawSpec, client: given = null, onCall 
             // The tools of the turn: the read tools and the gate before it is open, the
             // whole set of the tools after.
             const turnTools = gated && !writeReady
-                ? [...tools.filter((name) => isReadOnlyTool(name)), WRITE_READY_NAME]
+                ? [...tools.filter((name) => isReadOnlyTool(name, registry)), WRITE_READY_NAME]
                 : tools;
             const turn = await subAgentTurn({
                 spec,
@@ -484,11 +498,11 @@ export async function runSubAgent({ spec: rawSpec, client: given = null, onCall 
                 if (!result.handled && answerOfTool && written.length < 200) written.push(answerOfTool);
                 // A write is done: the turns after it are the turns of the answer, and the
                 // answer keeps the full cap.
-                if (!result.handled && isWriteTool(call.name)) phase = 'answer';
+                if (!result.handled && isWriteTool(call.name, registry)) phase = 'answer';
                 // The file the sub-agent wrote goes into the memory of the work: the work
                 // that was cut before the answer reached the parent still owns the file,
                 // and a continued work finds it there.
-                if (!result.handled && isWriteTool(call.name)) {
+                if (!result.handled && isWriteTool(call.name, registry)) {
                     const rel = pathOfWrite(call);
                     const text = textOf(call.arguments?.content ?? '');
                     if (rel && text) await memory?.put?.(rel, text);

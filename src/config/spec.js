@@ -12,7 +12,7 @@
  *   The spec is the whole inheritance: what the parent writes here is what the sub-agent
  *   is allowed to do. A sub-agent that was given no role has no role.
  *
- * @depends shared/utils
+ * @depends shared/utils, config/namespaces
  * @usedBy client/interface, server/interface, config/parser
  * @exports normalizeSpec, specRole, specGoal, specFiles, specTools, specRights, specBudget,
  *          specModel, specTexts, specOutput, normalizeMemory, specMemory
@@ -23,6 +23,7 @@
 import { boolOf, intOf, listOf, recordOf, textOf, unique } from '../shared/utils.js';
 import { SPEC_VERSION } from '../client/protocol.js';
 import { readSharedBlock } from '../shared/shared.js';
+import { normalizeNamespaces } from './namespaces.js';
 
 /**
  * The tools a sub-agent may call when the parent names none.
@@ -151,6 +152,15 @@ export function normalizeSpec(raw = {}) {
             // with the work, so the sub-agent looks at the same target.
             parts: Array.isArray(source.context?.parts) ? source.context.parts : [],
         },
+        // The namespaces of the house: what every system of the house brings to the
+        // sub-agent. A namespace is a named registry: the roles of the system (the
+        // instructions and the schema of the answer), the specifications of its tools
+        // (the description, the schema of the arguments and whether the tool writes), the
+        // facilities of its Code Mode and the data it shares.
+        //
+        // The role of the spec is the **executor**: the contract of the role it speaks
+        // lives in the namespace of the system it belongs to.
+        namespaces: normalizeNamespaces(source.namespaces),
         // The shared memory of the hand-over: the big texts of the spec (the instructions
         // of the role, the notes of the context) live in one buffer the parent wrote, and
         // the thread reads them from there instead of a copy. A spec that carries no
