@@ -101,6 +101,81 @@ The cap of the model wins over the cap of the parent, and the table of the packa
 estimate and the budget it earned, and the event `write_ready` says them to the parent as
 they happen.
 
+## The namespaces
+
+A sub-agent carries no role of its own: everything it is comes from the parent. The parent
+hands over **names** — the tools it may call — and until now the sub-agent showed the model
+a blank spec for each of them, so the model guessed the arguments.
+
+A **namespace** is a named registry that a system of the house hands over whole:
+
+| What it carries | What it is |
+|---|---|
+| `roles` | The roles of the system: the instructions and the schema of the answer. |
+| `tools` | The specifications of the tools: the description, the schema of the arguments, and whether the tool writes. |
+| `facilities` | The calls of the system for Code Mode. |
+| `data` | The texts the system shares: the notes, the maps, the contracts. |
+
+```js
+const spec = {
+    role: { name: 'images:planner', instructions: '', tools: ['generate_image'] },
+    goal: 'Plan the run.',
+    namespaces: {
+        images: {
+            roles: {
+                planner: { instructions, schema: PLANNER_SCHEMA, schemaName: 'strategy' },
+            },
+            tools: {
+                generate_image: { description, parameters, write: false },
+            },
+            facilities: ['images.generate'],
+            data: { purposeMap: '...' },
+        },
+    },
+};
+```
+
+Two systems may bring the same tool: **the first namespace wins**, and the second one is
+left alone — a tool that means two things at once is a tool nobody can call.
+
+The classification of a tool is part of the namespace, not a list in the code of the gate: a
+tool the house does not know **acts** (the gate opens for it), but it does not write by
+itself — the parent decides that.
+
+The role of the spec may be an **executor**: it names the role it speaks, and the contract
+of that role lives in the namespace of the system it belongs to. The name of the role may
+carry the namespace (`images:planner`), and then the namespace is taken from it.
+
+## The answer of a role
+
+The answer of a role travels in one of two channels, and the caller says which:
+
+| Channel | What it is |
+|---|---|
+| `'tool'` | The schema is a function tool of its own, and the model **calls** it with the answer. |
+| `'format'` | The schema is the rule of the text of the answer (`text.format`), and the model answers with the text. |
+| `'auto'` | `'tool'` when the role has other tools, `'format'` otherwise. |
+
+A role that has other tools needs the channel of the tool: with a `text.format` rule in
+place the model answers straight away with the skeleton of the schema instead of working,
+and the tools are never called.
+
+The answer of the role is an **object**: the report carries `data` beside `report`, and the
+object is checked against the schema before it is accepted. A broken answer is not taken —
+it is named, and the reason is in `problems`.
+
+```js
+const report = await runSubAgent({ spec, onCall });
+
+report.data;      // the object of the schema of the role
+report.problems;  // why it was not accepted
+report.tools;     // the data of the answers of the tools
+```
+
+The answer of a tool keeps its structure as well: a tool of the house answers with objects —
+the paths of the pictures, the model that served them — and the parent reads the structure
+and not only the text.
+
 ## The transports
 
 | Transport | What it is | What crosses the border |
@@ -122,12 +197,22 @@ parent sets it with `Atomics`, and the thread sees it between its turns — with
 message round trip. Shared memory crosses threads, not processes: a process gets the
 texts inside the spec.
 
+The block may carry **more regions** than the base of the house: the spaces of the house
+bring their own texts, and a system that brings a third region does not need a change in
+the code of the reader — it only names its region. The names travel with the **spec**:
+the buffer is the bytes, and the spec is what they mean.
+
 ```js
 import { createSharedBlock, readSharedBlock, sharedAvailable } from '@u2ai/subagent/shared';
 
-const shared = createSharedBlock({ instructions, notes });
+const shared = createSharedBlock({ instructions, notes, purposeMap }, ['purposeMap']);
 await runSubAgent({
-    spec: { role: { name: 'styler' }, goal, shared: shared.buffer },
+    spec: {
+        role: { name: 'styler' },
+        goal,
+        shared: shared.buffer,
+        sharedRegions: shared.regions,
+    },
     onCall,
     onCancel: () => shared.cancel(),
 });
@@ -199,7 +284,9 @@ on the channel — that is what the transport `process` starts.
 | `src/client/protocol.js` | The frames between the parent and the sub-agent. |
 | `src/server/interface.js` | The worker: the cycle of the model, the calls to the parent. |
 | `src/config/spec.js` | The spec: the role, the goal, the files, the rights, the budget. |
+| `src/config/namespaces.js` | The namespaces of the house: the roles, the tools and the data of every system. |
 | `src/config/profiles.js` | The table of the models: the cap of the output and the budget of the write. |
+| `src/agent/schemas.js` | The check of the answer of a role: the fields of the schema and the problems. |
 | `src/agent/gate.js` | The write gate: the turn of the inspection and the estimate of the write. |
 | `src/shared/shared.js` | The shared memory: the texts and the flag of cancellation. |
 | `src/shared/protocol.js` | The frames and the bytes: the buffer that moves, the base64 that does not. |
