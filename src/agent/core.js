@@ -34,7 +34,9 @@ import { FLAG_CANCEL, readSharedBlock } from '../shared/shared.js';
 import { buildModelBody, createModelClient } from '../openai/client.js';
 import { codeModeToolSpec, codeModeInstruction, CODE_MODE_TOOL } from './code-mode.js';
 import { toolSpecOf } from './tools.js';
+import { schemaProblems } from './schemas.js';
 import { dataOfNamespaces, roleContractOf, toolRegistry } from '../config/namespaces.js';
+import { parseData } from '../shared/formats.js';
 import { openMemory } from './memory.js';
 import { textPart } from '../openai/parser.js';
 import { textOf } from '../shared/utils.js';
@@ -205,6 +207,7 @@ export async function subAgentTurn({
         )),
         schema: schema === undefined ? (spec?.role?.schema ?? null) : schema,
         schemaName: spec?.role?.schemaName ?? 'response',
+        schemaChannel: spec?.role?.schemaChannel ?? 'auto',
         effort: client?.config?.effort ?? null,
         summary: client?.config?.summary ?? null,
         maxOutputTokens,
@@ -213,6 +216,13 @@ export async function subAgentTurn({
     const calls = Array.isArray(answer?.toolCalls) ? answer.toolCalls : [];
     const results = [];
     for (const call of calls) {
+        // The call of the schema is **the answer**, not a tool of the project: the parent
+        // never runs it. It goes into the conversation as it is, and the loop reads it as
+        // the data of the role.
+        if (schema && call.name === (spec?.role?.schemaName ?? 'response')) {
+            results.push({ call, output: '', handled: true, answer: true });
+            continue;
+        }
         // The gate answers for itself: it writes no file and starts no other role.
         const caught = typeof intercept === 'function' ? await intercept(call, { readyAtTurnStart: writeReady }) : null;
         if (caught && caught.handled === true) {
@@ -326,6 +336,10 @@ export async function runSubAgent({ spec: rawSpec, client: given = null, onCall 
     // `answer` after the write. The answer is not the write: the turn of the answer keeps
     // the full cap, whatever the budget of the write was.
     let phase = 'work';
+    // The answer of the role: the object of the schema, and the problems of it when the
+    // answer does not fit. A broken answer is not accepted — it is named.
+    let answerData = null;
+    const answerProblems = [];
 
     /**
      * The gate catches the calls of the loop before they reach the parent.
@@ -482,10 +496,52 @@ export async function runSubAgent({ spec: rawSpec, client: given = null, onCall 
                 schema: gated && !writeReady ? null : (spec?.role?.schema ?? null),
             });
             answer = turn.answer;
+            // **The answer of the schema.** It comes in one of two channels: the model
+            // **calls** the schema as a tool, or it answers with the **text** of the answer
+            // and the schema is the rule of that text. The answer of the role is the object
+            // of the schema — and it is checked, because a broken answer that looks like a
+            // good one is the worst kind of broken answer.
+            const schema = gated && !writeReady ? null : (spec?.role?.schema ?? null);
+            const schemaName = spec?.role?.schemaName ?? 'response';
+            // The call of the schema is **the answer**, not a tool of the project: the
+            // parent never runs it, and it never reaches the tools of the turn.
+            const answerCall = schema ? turn.calls.find((call) => call.name === schemaName) : null;
+            if (schema) {
+                const fromText = answerCall ? null : parseData(textOf(turn.answer?.text));
+                const data = answerCall ? (answerCall.arguments ?? null) : (fromText?.ok ? fromText.value : null);
+                if (data && typeof data === 'object' && !Array.isArray(data)) {
+                    const problems = schemaProblems(data, schema);
+                    if (problems.length) {
+                        answerProblems.length = 0;
+                        answerProblems.push(...problems);
+                    } else {
+                        answerData = data;
+                        answerProblems.length = 0;
+                    }
+                } else if (data !== null && data !== undefined) {
+                    answerProblems.length = 0;
+                    answerProblems.push('$: the answer of the schema is not an object');
+                } else {
+                    answerProblems.length = 0;
+                    answerProblems.push('$: the model did not answer with the schema');
+                }
+            }
             for (const result of turn.results) {
                 const call = result.call;
                 const answerOfTool = textOf(result.output);
                 const callId = call.callId ?? call.id ?? `${call.name}-${written.length}`;
+                // The call of the schema is the answer of the role: it goes into the
+                // conversation as it is, and it carries no output of a tool.
+                if (result.answer) {
+                    items.push({
+                        type: 'function_call',
+                        call_id: callId,
+                        name: call.name,
+                        arguments: JSON.stringify(call.arguments ?? {}),
+                    });
+                    items.push({ type: 'function_call_output', call_id: callId, output: '' });
+                    continue;
+                }
                 items.push({
                     type: 'function_call',
                     call_id: callId,
@@ -517,6 +573,12 @@ export async function runSubAgent({ spec: rawSpec, client: given = null, onCall 
                     status: 'tools',
                     tools: turn.calls.map((call) => call.name),
                 });
+                // The call of the schema is the answer of the role: the work is over, and
+                // the turn ends here even though the model called a tool.
+                if (answerCall) {
+                    stopped = 'completed';
+                    break;
+                }
                 continue;
             }
             // The model answered with text and without a call of a tool: the turn is over.
@@ -565,6 +627,11 @@ export async function runSubAgent({ spec: rawSpec, client: given = null, onCall 
         error,
         stopped,
         rights: { cwd: rights.cwd, write: rights.write },
+        // **The answer of the role**: the object of the schema and the problems of it.
+        // A role that answered with a broken object says so here — the parent sees the
+        // reason and not only the text.
+        data: answerData,
+        problems: answerProblems,
         // The economy of the work: the estimate the model gave at the gate and the budget
         // it earned. The parent reads them to see what the sub-agent spent and why.
         output: {

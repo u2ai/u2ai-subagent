@@ -115,6 +115,10 @@ export function normalizeSpec(raw = {}) {
                 ? recordOf(role.schema)
                 : null,
             schemaName: textOf(role.schemaName).trim() || 'response',
+            // The channel of the schema: 'tool' (the model calls the schema), 'format' (the
+            // schema is the rule of the text of the answer) or 'auto' (the first of them
+            // that fits the role).
+            schemaChannel: textOf(role.schemaChannel).trim().toLowerCase() || 'auto',
         },
         // The goal of the work and why it goes to this sub-agent.
         goal: textOf(source.goal).trim(),

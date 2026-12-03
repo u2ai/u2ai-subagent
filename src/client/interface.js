@@ -212,8 +212,7 @@ export async function runSubAgent({ spec: rawSpec, onCall = null, onEvent = null
                 signal?.removeEventListener('abort', onAbort);
                 finish(frame.report ?? { ok: false, role, name, turns: 0, files: [], report: 'No report.', error: 'no-report', stopped: 'failed' });
                 worker.stop();
-            }
-        });
+            }        });
         worker.on('error', (error) => {
             signal?.removeEventListener('abort', onAbort);
             finish({
@@ -307,6 +306,10 @@ export async function createSubAgent(request = {}) {
         turns: Number(report?.turns ?? 0),
         files: Array.isArray(report?.files) ? report.files : [],
         report: textOf(report?.report),
+        // The answer of the role: the object of its schema, and the problems of it when the
+        // answer did not fit. A role that answered with a broken object says so here.
+        data: report?.data ?? null,
+        problems: Array.isArray(report?.problems) ? report.problems : [],
         error: report?.error ?? null,
         stopped: textOf(report?.stopped) || 'failed',
     };

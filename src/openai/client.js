@@ -59,8 +59,20 @@ export function retryDelayMs(attempt, retryAfter = null) {
 
 /**
  * Build the body of a request of the Responses API.
+ *
+ * The schema of the answer travels in one of two channels, and the caller says which:
+ *
+ * - `'tool'` — the schema is a function tool of its own, and the model **calls** it with
+ *   the answer. A role that has other tools needs this channel: with a `text.format` rule
+ *   in place the model answers straight away with the skeleton of the schema instead of
+ *   working, and the tools are never called.
+ * - `'format'` — the schema is the rule of the text of the answer (`text.format`), and the
+ *   model answers with the text.
+ * - `'auto'` — `'tool'` when the role has other tools, `'format'` otherwise.
+ *
  * @param {{ model: string, instructions?: string|null, input?: object[], tools?: object[],
- *   schema?: object|null, schemaName?: string, effort?: string|null, summary?: string|null,
+ *   schema?: object|null, schemaName?: string, schemaChannel?: 'auto'|'tool'|'format',
+ *   effort?: string|null, summary?: string|null,
  *   maxOutputTokens?: number|null, store?: boolean }} request
  * @returns {object}
  * @exports
@@ -73,14 +85,24 @@ export function buildModelBody(request = {}) {
     body.input = Array.isArray(request.input) ? request.input : [];
     const tools = Array.isArray(request.tools) ? request.tools.filter((tool) => tool && tool.name) : [];
     const schema = request.schema && typeof request.schema === 'object' ? request.schema : null;
+    const schemaName = textOf(request.schemaName) || 'response';
     if (schema) {
-        tools.push({
-            type: 'function',
-            name: textOf(request.schemaName) || 'response',
-            description: 'Submit the final answer. Call this tool exactly once, with the complete answer; do not answer in prose.',
-            parameters: schema,
-            strict: true,
-        });
+        const asked = textOf(request.schemaChannel).trim().toLowerCase();
+        const channel = asked === 'tool' || asked === 'format'
+            ? asked
+            : (tools.length ? 'tool' : 'format');
+        if (channel === 'format') {
+            // The rule of the text: the model answers with the text of the answer.
+            body.text = { format: { type: 'json_schema', name: schemaName, schema, strict: true } };
+        } else {
+            tools.push({
+                type: 'function',
+                name: schemaName,
+                description: 'Submit the final answer. Call this tool exactly once, with the complete answer; do not answer in prose.',
+                parameters: schema,
+                strict: true,
+            });
+        }
     }
     if (tools.length) body.tools = tools;
     const reasoning = {};
