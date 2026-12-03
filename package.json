@@ -8,6 +8,8 @@
     ".": "./src/client/interface.js",
     "./protocol": "./src/client/protocol.js",
     "./config": "./src/config/defaults.js",
+    "./namespaces": "./src/config/namespaces.js",
+    "./spec": "./src/config/spec.js",
     "./profiles": "./src/config/profiles.js",
     "./shared": "./src/shared/shared.js",
     "./worker": "./src/shared/worker.js",

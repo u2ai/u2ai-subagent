@@ -171,7 +171,7 @@ export function subAgentGoal(spec) {
  * @param {{ spec: object, client: object, items: object[], signal?: AbortSignal|null,
  *   onCall?: Function|null, onBytes?: Function|null, writeReady?: boolean,
  *   maxOutputTokens?: number|null, tools?: string[]|null, intercept?: Function|null,
- *   schema?: object|null }} request
+ *   schema?: object|null, schemaName?: string|null }} request
  * @returns {Promise<{ answer: object, calls: object[], results: object[] }>}
  * @exports
  * @ai.hint io
@@ -188,6 +188,7 @@ export async function subAgentTurn({
     tools = null,
     intercept = null,
     schema = undefined,
+    schemaName = null,
 } = {}) {
     const body = buildModelBody({
         model: client?.config?.model,
@@ -206,7 +207,7 @@ export async function subAgentTurn({
                     : toolSpecOf(spec, name)
         )),
         schema: schema === undefined ? (spec?.role?.schema ?? null) : schema,
-        schemaName: spec?.role?.schemaName ?? 'response',
+        schemaName: schemaName ?? spec?.role?.schemaName ?? 'response',
         schemaChannel: spec?.role?.schemaChannel ?? 'auto',
         effort: client?.config?.effort ?? null,
         summary: client?.config?.summary ?? null,
@@ -219,7 +220,7 @@ export async function subAgentTurn({
         // The call of the schema is **the answer**, not a tool of the project: the parent
         // never runs it. It goes into the conversation as it is, and the loop reads it as
         // the data of the role.
-        if (schema && call.name === (spec?.role?.schemaName ?? 'response')) {
+        if (schema && call.name === (schemaName ?? spec?.role?.schemaName ?? 'response')) {
             results.push({ call, output: '', handled: true, answer: true });
             continue;
         }
@@ -318,6 +319,12 @@ export async function runSubAgent({ spec: rawSpec, client: given = null, onCall 
     // the base of the house keeps the behaviour of the tools nobody named.
     const registry = toolRegistry(spec);
     const gated = output.writeGate && hasActionTools(tools, registry);
+    // **The contract of the role.** The role of the spec may be an *executor*: the schema
+    // of the answer then lives in the namespace of the system it belongs to, and the
+    // schema of the spec is only the one of the parent.
+    const contract = roleContractOf(spec, specRole(spec));
+    const schemaOfRole = contract?.schema ?? spec?.role?.schema ?? null;
+    const schemaNameOfRole = contract?.schemaName ?? spec?.role?.schemaName ?? 'response';
     // The memory of the work: the files it made and the answer it gave. The parent names
     // the directory of the memory in the spec; без каталога память живёт только в
     // процессе, и работа, которую поставили на паузу, её не найдёт.
@@ -493,7 +500,8 @@ export async function runSubAgent({ spec: rawSpec, client: given = null, onCall 
                 intercept,
                 // The schema of the answer waits for the work: the turn of the inspection
                 // has no schema on the table, so the model inspects instead of answering.
-                schema: gated && !writeReady ? null : (spec?.role?.schema ?? null),
+                schema: gated && !writeReady ? null : schemaOfRole,
+                schemaName: schemaNameOfRole,
             });
             answer = turn.answer;
             // **The answer of the schema.** It comes in one of two channels: the model
@@ -501,8 +509,8 @@ export async function runSubAgent({ spec: rawSpec, client: given = null, onCall 
             // and the schema is the rule of that text. The answer of the role is the object
             // of the schema — and it is checked, because a broken answer that looks like a
             // good one is the worst kind of broken answer.
-            const schema = gated && !writeReady ? null : (spec?.role?.schema ?? null);
-            const schemaName = spec?.role?.schemaName ?? 'response';
+            const schema = gated && !writeReady ? null : schemaOfRole;
+            const schemaName = schemaNameOfRole;
             // The call of the schema is **the answer**, not a tool of the project: the
             // parent never runs it, and it never reaches the tools of the turn.
             const answerCall = schema ? turn.calls.find((call) => call.name === schemaName) : null;
