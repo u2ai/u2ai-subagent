@@ -237,13 +237,58 @@ export async function subAgentTurn({
         if (bytes && typeof onBytes === 'function') {
             await onBytes(bytes, { name: output?.name ?? '', mime: output?.mime ?? '' });
         }
+        // **The answer of a tool keeps its structure.** The tools of the house answer
+        // with objects — the paths of the pictures, the model, the route — and the model
+        // has to see the structure, not a flattened string. So the answer may carry its
+        // data beside its text, and a plain text is read as data when it holds it.
+        const answerOfTool = bytes
+            ? textOf(output?.text)
+            : textOf(output);
+        const dataOfTool = bytes
+            ? null
+            : dataOfAnswer(output, answerOfTool);
         results.push({
             call,
-            output: bytes ? textOf(output?.text) : textOf(output),
+            output: answerOfTool,
             bytes: bytes ?? null,
+            data: dataOfTool,
         });
     }
     return { answer, calls, results };
+}
+
+/**
+ * The data of the answer of a tool.
+ *
+ * The answer may come in three shapes:
+ *
+ * - `{ text, data }` — the tool names its own data: the answer is the text, and the data
+ *   is the object beside it.
+ * - a plain object — the answer is the object itself.
+ * - a string — the answer is the text, and it may **hold** data: the JSON of the house is
+ *   read out of it, and what is not data stays text.
+ *
+ * @param {unknown} output the answer of the tool
+ * @param {string} text the text of the answer
+ * @returns {object|null} the data of the answer, or null when there is none
+ * @ai.hint pure
+ */
+function dataOfAnswer(output, text) {
+    if (output && typeof output === 'object' && !Array.isArray(output)) {
+        if (Object.hasOwn(output, 'data')) {
+            const data = output.data;
+            return data && typeof data === 'object' ? data : null;
+        }
+        // The answer is the object itself: it is the data of the tool.
+        if (Object.keys(output).length) return output;
+        return null;
+    }
+    const raw = String(text ?? '').trim();
+    if (!raw) return null;
+    if (!raw.startsWith('{') && !raw.startsWith('[')) return null;
+    const parsed = parseData(raw);
+    if (!parsed.ok) return null;
+    return parsed.value && typeof parsed.value === 'object' ? parsed.value : null;
 }
 
 /**
@@ -347,6 +392,9 @@ export async function runSubAgent({ spec: rawSpec, client: given = null, onCall 
     // answer does not fit. A broken answer is not accepted — it is named.
     let answerData = null;
     const answerProblems = [];
+    // The data of the answers of the tools: the structure of what they answered, by the
+    // name of the tool. The parent reads it instead of parsing the text again.
+    const toolData = [];
 
     /**
      * The gate catches the calls of the loop before they reach the parent.
@@ -560,6 +608,12 @@ export async function runSubAgent({ spec: rawSpec, client: given = null, onCall 
                 // The answer of a tool of the project goes into the log of the work; the
                 // answer of the gate is the budget, and the report carries it.
                 if (!result.handled && answerOfTool && written.length < 200) written.push(answerOfTool);
+                // **The data of the answer of the tool** goes into the report: the parent
+                // reads the structure of the answer and not only its text — the paths of
+                // the pictures, the model that served them, the route it took.
+                if (!result.handled && result.data) {
+                    toolData.push({ tool: call.name, data: result.data });
+                }
                 // A write is done: the turns after it are the turns of the answer, and the
                 // answer keeps the full cap.
                 if (!result.handled && isWriteTool(call.name, registry)) phase = 'answer';
@@ -640,6 +694,8 @@ export async function runSubAgent({ spec: rawSpec, client: given = null, onCall 
         // reason and not only the text.
         data: answerData,
         problems: answerProblems,
+        // The data of the answers of the tools: the structure of what they answered.
+        tools: toolData,
         // The economy of the work: the estimate the model gave at the gate and the budget
         // it earned. The parent reads them to see what the sub-agent spent and why.
         output: {
