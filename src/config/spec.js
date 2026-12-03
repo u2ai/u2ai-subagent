@@ -15,7 +15,7 @@
  * @depends shared/utils, config/namespaces
  * @usedBy client/interface, server/interface, config/parser
  * @exports normalizeSpec, specRole, specGoal, specFiles, specTools, specRights, specBudget,
- *          specModel, specTexts, specOutput, normalizeMemory, specMemory
+ *          specModel, specTexts, specSharedTexts, specOutput, normalizeMemory, specMemory
  * @ai.tags subagent, spec, contract
  * @ai.hint pure
  */
@@ -170,6 +170,10 @@ export function normalizeSpec(raw = {}) {
         // the thread reads them from there instead of a copy. A spec that carries no
         // buffer carries its texts inside itself, the way it always did.
         shared: source.shared instanceof SharedArrayBuffer ? source.shared : null,
+        // The names of the regions of the shared block, in the order they lie in it. The
+        // names travel with the spec — the contract — and not with the buffer: the buffer
+        // is the bytes, and the spec is what they mean.
+        sharedRegions: unique(listOf(source.sharedRegions)),
         // The memory of the work: the files it made and the answers it gave. The parent
         // names the directory of the memory, и работа кладёт туда всё, что написала.
         memory: normalizeMemory(source.memory),
@@ -299,7 +303,9 @@ export function specFiles(spec) {
  * @ai.hint pure
  */
 export function specTexts(spec) {
-    const shared = spec?.shared instanceof SharedArrayBuffer ? readSharedBlock(spec.shared) : null;
+    const shared = spec?.shared instanceof SharedArrayBuffer
+        ? readSharedBlock(spec.shared, spec?.sharedRegions)
+        : null;
     if (shared) {
         return {
             instructions: shared.text('instructions') || textOf(spec?.role?.instructions),
@@ -310,6 +316,28 @@ export function specTexts(spec) {
         instructions: textOf(spec?.role?.instructions),
         notes: textOf(spec?.context?.notes),
     };
+}
+
+/**
+ * The texts of the shared block of the spec: every region by its name.
+ *
+ * The regions of the spaces of the house live here: a system that brings its own text
+ * names its region, and the thread reads it by that name.
+ *
+ * @param {object} spec the spec of the sub-agent
+ * @returns {Record<string, string>}
+ * @exports
+ * @ai.hint pure
+ */
+export function specSharedTexts(spec) {
+    if (!(spec?.shared instanceof SharedArrayBuffer)) return {};
+    const shared = readSharedBlock(spec.shared, spec?.sharedRegions);
+    const out = {};
+    for (const name of shared.regions) {
+        const text = shared.text(name);
+        if (text) out[name] = text;
+    }
+    return out;
 }
 
 /**

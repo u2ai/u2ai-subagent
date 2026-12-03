@@ -503,7 +503,9 @@ export async function runSubAgent({ spec: rawSpec, client: given = null, onCall 
         // The flag of cancellation lives in the shared memory, when the parent gave a
         // buffer: the parent sets it with an atomic store, and the thread sees it here
         // without a message round trip.
-        const shared = spec?.shared instanceof SharedArrayBuffer ? readSharedBlock(spec.shared) : null;
+        const shared = spec?.shared instanceof SharedArrayBuffer
+            ? readSharedBlock(spec.shared, spec?.sharedRegions)
+            : null;
         while (turns < budget.maxTurns) {
             if (signal?.aborted) {
                 stopped = 'aborted';
