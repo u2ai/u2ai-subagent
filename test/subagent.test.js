@@ -385,8 +385,10 @@ test('the cycle of a sub-agent reads the instructions from the shared memory and
             return 'ok';
         },
     });
-    // The instructions came from the shared buffer, not from the spec.
-    assert.equal(bodies[0].instructions, instructions);
+    // The instructions came from the shared buffer, not from the spec — and the words of the
+    // house about the pictures are added to them.
+    assert.match(bodies[0].instructions, /^You are the coder of the shared buffer\./);
+    assert.match(bodies[0].instructions, /data URL/);
     // The flag stopped the cycle between the turns: the report says so.
     assert.equal(report.stopped, 'aborted');
     assert.equal(report.ok, false);
@@ -399,6 +401,51 @@ test('the arguments of the command are read', () => {
     assert.equal(args.root, '/project');
     assert.deepEqual(args.files, ['a.scss', 'b.scss']);
     assert.equal(args.turns, 3);
+});
+
+test('a data URL in the answer of a tool becomes a picture of the request', async () => {
+    // The живая проверка: тело запроса перехватывается, и картинка должна быть в нём
+    // частью — а не стеной букв в тексте ответа инструмента.
+    const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const bodies = [];
+    let turn = 0;
+    const client = {
+        config: { model: 'test-model' },
+        async request(body) {
+            bodies.push(body);
+            turn += 1;
+            if (turn === 1) {
+                return parseModelAnswer({
+                    status: 'completed',
+                    output: [{ type: 'function_call', id: 'fc-1', call_id: 'c-1', name: 'read_file', arguments: '{}' }],
+                });
+            }
+            return parseModelAnswer({ status: 'completed', output_text: 'done' });
+        },
+    };
+    await runSubAgent({
+        spec: {
+            role: { name: 'coder', tools: ['read_file'] },
+            goal: 'Do the work.',
+        },
+        client,
+        onCall: async () => `The picture is ready: data:image/png;base64,${PNG}`,
+    });
+    // The второй запрос — тот, где ответ инструмента уже в разговоре.
+    const second = bodies[1];
+    assert.ok(second, 'the sub-agent must ask the model twice');
+    const output = second.input.find((item) => item.type === 'function_call_output');
+    assert.ok(output, 'the answer of the tool must be in the request');
+    // The base64 не едет в тексте.
+    assert.ok(!output.output.includes(PNG), 'the base64 must be cut out of the text');
+    assert.match(output.output, /picture attached/);
+    // The картинка едет как картинка.
+    const withPicture = second.input.find((item) => item.role === 'user'
+        && Array.isArray(item.content)
+        && item.content.some((part) => part.type === 'input_image'));
+    assert.ok(withPicture, 'the request must carry the picture');
+    const image = withPicture.content.find((part) => part.type === 'input_image');
+    assert.match(image.image_url, /^data:image\/png;base64,/);
 });
 
 test('the sub-agent runs in a process of the parent and calls its tools', async () => {

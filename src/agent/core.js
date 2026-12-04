@@ -39,7 +39,9 @@ import { dataOfNamespaces, roleContractOf, toolRegistry } from '../config/namesp
 import { parseData } from '../shared/formats.js';
 import { openMemory } from './memory.js';
 import { textPart } from '../openai/parser.js';
+import { assetPart, scrubDataUrls } from '../shared/data-urls.js';
 import { textOf } from '../shared/utils.js';
+import { VISION_INSTRUCTIONS } from '../shared/vision.js';
 import { BACK_REQUEST_LIMIT, runBackRequest } from './back-request.js';
 import {
     WRITE_READY_NAME,
@@ -128,6 +130,9 @@ export function subAgentInstructions(spec) {
     if (tools.includes(CODE_MODE_TOOL)) {
         blocks.push(codeModeInstruction(tools.filter((name) => name !== CODE_MODE_TOOL)));
     }
+    // The слова дома о картинках: без них модель считает data URL шумом и не смотрит на
+    // картинку, которую уже приложили.
+    blocks.push(VISION_INSTRUCTIONS);
     return blocks.join('\n\n');
 }
 
@@ -606,7 +611,22 @@ export async function runSubAgent({ spec: rawSpec, client: given = null, onCall 
                     name: call.name,
                     arguments: JSON.stringify(call.arguments ?? {}),
                 });
-                items.push({ type: 'function_call_output', call_id: callId, output: answerOfTool });
+                // **A data URL in the answer of the tool is cut out of the text**: the
+                // payload goes into the request as what it is — a picture, a file, a text
+                // — and the text keeps a short note. The model sees the same thing, and
+                // the text does not carry a wall of base64.
+                const scrubbed = scrubDataUrls(answerOfTool);
+                items.push({ type: 'function_call_output', call_id: callId, output: scrubbed.text });
+                const assets = scrubbed.assets.map((asset) => assetPart(asset)).filter(Boolean);
+                if (assets.length) {
+                    items.push({
+                        role: 'user',
+                        content: [
+                            textPart('The data of the answer above is attached here: it travels as itself, not as text.'),
+                            ...assets,
+                        ],
+                    });
+                }
                 // The answer of a tool of the project goes into the log of the work; the
                 // answer of the gate is the budget, and the report carries it.
                 if (!result.handled && answerOfTool && written.length < 200) written.push(answerOfTool);
