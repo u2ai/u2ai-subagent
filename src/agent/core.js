@@ -39,7 +39,7 @@ import { dataOfNamespaces, roleContractOf, toolRegistry } from '../config/namesp
 import { parseData } from '../shared/formats.js';
 import { openMemory } from './memory.js';
 import { textPart } from '../openai/parser.js';
-import { assetPart, scrubDataUrls } from '../shared/data-urls.js';
+import { MAX_ASSET_BYTES, assetPart, scrubDataUrls } from '../shared/data-urls.js';
 import { textOf } from '../shared/utils.js';
 import { VISION_INSTRUCTIONS } from '../shared/vision.js';
 import { BACK_REQUEST_LIMIT, runBackRequest } from './back-request.js';
@@ -615,7 +615,7 @@ export async function runSubAgent({ spec: rawSpec, client: given = null, onCall 
                 // payload goes into the request as what it is — a picture, a file, a text
                 // — and the text keeps a short note. The model sees the same thing, and
                 // the text does not carry a wall of base64.
-                const scrubbed = scrubDataUrls(answerOfTool);
+                const scrubbed = scrubDataUrls(answerOfTool, { maxAssetBytes: MAX_ASSET_BYTES });
                 items.push({ type: 'function_call_output', call_id: callId, output: scrubbed.text });
                 const assets = scrubbed.assets.map((asset) => assetPart(asset)).filter(Boolean);
                 if (assets.length) {
