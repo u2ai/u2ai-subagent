@@ -34,7 +34,7 @@
 
 import path from 'node:path';
 import { mkdir, readFile, writeFile, readdir } from 'node:fs/promises';
-import { createRamdiskFileSystem } from '../access/ramdisk.js';
+import { createRamdiskFileSystem } from '@u2ai/shared/ramdisk';
 
 /** The name of the directory of the memory of the work, inside the work directory. */
 export const WORK_MEMORY_DIR = 'memory';

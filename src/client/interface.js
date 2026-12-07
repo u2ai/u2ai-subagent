@@ -339,14 +339,14 @@ export {
     codeModeMain,
     startCodeModeWorker,
     codeModeEntry,
-} from '../shared/code-mode.js';
+} from '@u2ai/shared/code-mode';
 export {
     LIBRARY_NAMES,
     libraryCatalog,
     libraryAvailable,
     libraryModule,
     createLibraryBridge,
-} from '../shared/code-libraries.js';
+} from '@u2ai/shared/code-libraries';
 
 export {
     CODE_MODE_TOOL,
@@ -357,6 +357,10 @@ export {
 } from '../agent/code-mode.js';
 
 // --- the access of the run as a facility of Code Mode -----------------------------------
+// **The facility of the sub-agent is its own.** The sub-agent does not open the files of
+// the project by itself — it works on the primitives of `access/fs.js`, and the rules of
+// the paths are its own. The shared package holds the facility of the packages that open
+// the files through their access.
 export {
     ACCESS_FACILITY_NAMES,
     accessFacilities,

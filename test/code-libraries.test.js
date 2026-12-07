@@ -8,8 +8,8 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createLibraryBridge, libraryCatalog, libraryAvailable, LIBRARY_NAMES } from '../src/shared/code-libraries.js';
-import { runCodeModeWorker } from '../src/shared/code-mode.js';
+import { createLibraryBridge, libraryCatalog, libraryAvailable, LIBRARY_NAMES } from '@u2ai/shared/code-libraries';
+import { runCodeModeWorker } from '@u2ai/shared/code-mode';
 
 test('the catalogue names the libraries of the house', async () => {
     const catalog = await libraryCatalog();
@@ -57,6 +57,20 @@ function nativePresent(catalog) {
     return catalog.find((entry) => entry.available && entry.plain === false) ?? null;
 }
 
+/**
+ * The native library that speaks the API of the test: `openvector`.
+ *
+ * **The test names its library.** The house may have more native libraries installed —
+ * `canvas` and `magick` are there too — and the first available one is not necessarily
+ * the one that answers `CoreSession`.
+ *
+ * @param {Array<{ name: string, available: boolean, plain: boolean }>} catalog
+ * @returns {{ name: string, available: boolean, plain: boolean }|null}
+ */
+function openvectorPresent(catalog) {
+    return catalog.find((entry) => entry.name === 'openvector' && entry.available) ?? null;
+}
+
 test('a member that does not exist is refused', async () => {
     const bridge = createLibraryBridge({});
     // The native library that is really there: the package may not have the canvas.
@@ -77,7 +91,7 @@ test('a member that does not exist is refused', async () => {
 test('a native handle never leaves the host', async () => {
     const bridge = createLibraryBridge({});
     const catalog = await bridge.catalog();
-    const present = nativePresent(catalog);
+    const present = openvectorPresent(catalog);
     if (!present) return;
     const made = JSON.parse(await bridge.call(`${present.name}.CoreSession`, JSON.stringify([])));
     assert.equal(made.ok, true);
@@ -91,7 +105,7 @@ test('a native handle never leaves the host', async () => {
 test('a handle is used by its id in the path of the next call', async () => {
     const bridge = createLibraryBridge({});
     const catalog = await bridge.catalog();
-    const present = nativePresent(catalog);
+    const present = openvectorPresent(catalog);
     if (!present) return;
     const made = JSON.parse(await bridge.call(`${present.name}.CoreSession`, JSON.stringify([])));
     const id = made.value;

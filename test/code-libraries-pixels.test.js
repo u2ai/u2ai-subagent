@@ -9,10 +9,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createLibraryBridge } from '../src/shared/code-libraries.js';
-import { runCodeModeWorker } from '../src/shared/code-mode.js';
-import { pixelCompare, pixelResize, pixelMetadata } from '../src/shared/code-pixels.js';
-import { colorConvert, colorFormat } from '../src/shared/code-colors.js';
+import { createLibraryBridge } from '@u2ai/shared/code-libraries';
+import { runCodeModeWorker } from '@u2ai/shared/code-mode';
+import { pixelCompare, pixelResize, pixelMetadata } from '@u2ai/shared/code-pixels';
+import { colorConvert, colorFormat } from '@u2ai/shared/code-colors';
 
 /**
  * One call of the bridge, parsed.

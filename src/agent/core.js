@@ -30,18 +30,18 @@
 
 import { normalizeSpec, specBudget, specFiles, specGoal, specMemory, specModel, specOutput, specRights, specRole, specTexts, specTools } from '../config/spec.js';
 import { maxOutputFor, writeBudgetFor } from '../config/profiles.js';
-import { FLAG_CANCEL, readSharedBlock } from '../shared/shared.js';
+import { FLAG_CANCEL, readSharedBlock } from '@u2ai/shared/shared';
 import { buildModelBody, createModelClient } from '../openai/client.js';
 import { codeModeToolSpec, codeModeInstruction, CODE_MODE_TOOL } from './code-mode.js';
 import { toolSpecOf } from './tools.js';
 import { schemaProblems } from './schemas.js';
 import { dataOfNamespaces, roleContractOf, toolRegistry } from '../config/namespaces.js';
-import { parseData } from '../shared/formats.js';
+import { parseData } from '@u2ai/shared/formats';
 import { openMemory } from './memory.js';
 import { textPart } from '../openai/parser.js';
-import { MAX_ASSET_BYTES, assetPart, scrubDataUrls } from '../shared/data-urls.js';
+import { MAX_ASSET_BYTES, assetPart, scrubDataUrls } from '@u2ai/shared/data-urls';
 import { textOf } from '../shared/utils.js';
-import { VISION_INSTRUCTIONS } from '../shared/vision.js';
+import { VISION_INSTRUCTIONS } from '@u2ai/shared/vision';
 import { BACK_REQUEST_LIMIT, runBackRequest } from './back-request.js';
 import {
     WRITE_READY_NAME,

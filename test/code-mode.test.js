@@ -8,7 +8,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createSharedByteCache } from '../src/access/ramdisk.js';
+import { createSharedByteCache } from '@u2ai/shared/ramdisk';
 import {
     CODE_MODE_LIMITS,
     CODE_MODE_VERSION,
@@ -17,7 +17,7 @@ import {
     normalizeCodeMode,
     runCodeMode,
     runCodeModeWorker,
-} from '../src/shared/code-mode.js';
+} from '@u2ai/shared/code-mode';
 import { codeModeInstruction } from '../src/agent/code-mode.js';
 
 test('the spec of Code Mode has every field', () => {

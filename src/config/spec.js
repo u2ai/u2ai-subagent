@@ -22,7 +22,7 @@
 
 import { boolOf, intOf, listOf, recordOf, textOf, unique } from '../shared/utils.js';
 import { SPEC_VERSION } from '../client/protocol.js';
-import { readSharedBlock } from '../shared/shared.js';
+import { readSharedBlock } from '@u2ai/shared/shared';
 import { normalizeNamespaces } from './namespaces.js';
 
 /**

@@ -10,7 +10,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createCodeModeRunner, codeModeCacheKey, codeModeCacheStats } from '../src/agent/code-mode.js';
-import { createCodeCache, codeCacheKey } from '../src/shared/code-cache.js';
+import { createCodeCache, codeCacheKey } from '@u2ai/shared/code-cache';
 
 test('the key of a program holds the note, the code and the tools', () => {
     const tools = [{ name: 'read_file' }];

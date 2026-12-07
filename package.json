@@ -10,12 +10,7 @@
     "./config": "./src/config/defaults.js",
     "./namespaces": "./src/config/namespaces.js",
     "./spec": "./src/config/spec.js",
-    "./profiles": "./src/config/profiles.js",
-    "./shared": "./src/shared/shared.js",
-    "./worker": "./src/shared/worker.js",
-    "./code-mode": "./src/shared/code-mode.js",
-    "./code-libraries": "./src/shared/code-libraries.js",
-    "./ramdisk": "./src/access/ramdisk.js"
+    "./profiles": "./src/config/profiles.js"
   },
   "bin": {
     "ai-subagent": "./bin/ai-subagent.js",
@@ -64,7 +59,8 @@
     "pixelmatch": "^8.0.0",
     "pngjs": "^7.0.0",
     "sharp": "^0.35.6",
-    "yaml": "^2.9.1"
+    "yaml": "^2.9.1",
+    "@u2ai/shared": "file:../u2ai-shared"
   },
   "optionalDependencies": {
     "@stdlib/math-base-special-erf": "^0.2.6",

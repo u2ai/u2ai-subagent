@@ -11,7 +11,7 @@ import { runSubAgent as runSubAgentThread } from '../src/client/interface.js';
 import { createModelClient, buildModelBody } from '../src/openai/client.js';
 import { parseModelAnswer } from '../src/openai/parser.js';
 import { createFrame, isFrame, FRAME } from '../src/client/protocol.js';
-import { createSharedBlock, readSharedBlock, sharedAvailable, SHARED_MAGIC } from '../src/shared/shared.js';
+import { createSharedBlock, readSharedBlock, sharedAvailable, SHARED_MAGIC } from '@u2ai/shared/shared';
 import { toolExecutor, parseArgs } from '../src/cli/interface.js';
 
 /** The requests the fake API of the test received. */

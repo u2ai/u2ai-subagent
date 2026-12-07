@@ -11,8 +11,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { runCodeModeWorker } from '../src/shared/code-mode.js';
-import { vfsAvailable, vfsPath, vfsPaths, vfsTarget } from '../src/shared/code-vfs.js';
+import { runCodeModeWorker } from '@u2ai/shared/code-mode';
+import { vfsAvailable, vfsPath, vfsPaths, vfsTarget } from '@u2ai/shared/code-vfs';
 
 test('the paths of the VFS are POSIX-стиль и абсолютные', () => {
     assert.equal(vfsPath('/data/file.txt'), '/data/file.txt');
@@ -179,7 +179,7 @@ test('the target of the VFS lies under the mount point', async () => {
  * @returns {Promise<object|null>}
  */
 async function createVfsForTest() {
-    const { createVfs } = await import('../src/shared/code-vfs.js');
+    const { createVfs } = await import('@u2ai/shared/code-vfs');
     if (!process.allowedNodeEnvironmentFlags?.has('--experimental-vfs')) return null;
     return await createVfs({ mount: true });
 }

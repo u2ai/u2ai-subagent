@@ -23,7 +23,7 @@ import {
     accessFacilityDescriptions,
     ACCESS_FACILITY_NAMES,
 } from '../src/access/facility.js';
-import { runCodeModeWorker } from '../src/shared/code-mode.js';
+import { runCodeModeWorker } from '@u2ai/shared/code-mode';
 
 /**
  * A project in a temporary directory, with one file in it.

@@ -26,7 +26,7 @@
  *                       таблицах, JSON5 на вложенных, JSON на всём прочем.
  */
 
-import { parseData, encodeData, bestFormat } from './formats.js';
+import { parseData, encodeData, bestFormat } from '@u2ai/shared/formats';
 
 /**
  * The data in the format that is most advantageous for the model.

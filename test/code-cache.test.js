@@ -8,7 +8,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createCodeCache, codeCacheKey, codeCacheStats, CODE_CACHE_LIMITS } from '../src/shared/code-cache.js';
+import { createCodeCache, codeCacheKey, codeCacheStats, CODE_CACHE_LIMITS } from '@u2ai/shared/code-cache';
 
 test('the key of a program is the same for the same text and differs for another', () => {
     const a = codeCacheKey('return 1;', ['read_file', 'write_file']);

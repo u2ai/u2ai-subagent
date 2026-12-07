@@ -9,8 +9,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createLibraryBridge, libraryCatalog, FACADE_LIBRARIES } from '../src/shared/code-libraries.js';
-import { runCodeModeWorker } from '../src/shared/code-mode.js';
+import { createLibraryBridge, libraryCatalog, FACADE_LIBRARIES } from '@u2ai/shared/code-libraries';
+import { runCodeModeWorker } from '@u2ai/shared/code-mode';
 import {
     MATH_NAMES,
     MATRIX_NAMES,
@@ -28,7 +28,7 @@ import {
     mathErf,
     mathGamma,
     mathGammaln,
-} from '../src/shared/code-math.js';
+} from '@u2ai/shared/code-math';
 
 /**
  * One call of the bridge, parsed.

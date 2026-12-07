@@ -37,4 +37,4 @@ export {
     bytesOfFrame,
     base64Of,
     bytesOf,
-} from '../shared/protocol.js';
+} from '@u2ai/shared/protocol';

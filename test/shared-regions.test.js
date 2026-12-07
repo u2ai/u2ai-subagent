@@ -13,7 +13,7 @@ import {
     createSharedBlock,
     readSharedBlock,
     sharedAvailable,
-} from '../src/shared/shared.js';
+} from '@u2ai/shared/shared';
 import { normalizeSpec, specSharedTexts, specTexts } from '../src/config/spec.js';
 
 test('the base of the house has two regions', () => {
