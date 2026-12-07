@@ -354,7 +354,7 @@ export {
     codeModeInstruction,
     createCodeModeRunner,
     codeModeBudgetFor,
-} from '../agent/code-mode.js';
+} from '@u2ai/shared/agent-code-mode';
 
 // --- the access of the run as a facility of Code Mode -----------------------------------
 // **The facility of the sub-agent is its own.** The sub-agent does not open the files of

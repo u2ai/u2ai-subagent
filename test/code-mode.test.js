@@ -18,7 +18,7 @@ import {
     runCodeMode,
     runCodeModeWorker,
 } from '@u2ai/shared/code-mode';
-import { codeModeInstruction } from '../src/agent/code-mode.js';
+import { codeModeInstruction } from '@u2ai/shared/agent-code-mode';
 
 test('the spec of Code Mode has every field', () => {
     const spec = createCodeModeSpec({

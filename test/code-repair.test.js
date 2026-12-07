@@ -9,14 +9,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createCodeModeRunner } from '../src/agent/code-mode.js';
+import { createCodeModeRunner } from '@u2ai/shared/agent-code-mode';
 import {
     CODE_REPAIR_ATTEMPTS,
     codeRepairInstructions,
     codeRepairInput,
     extractCode,
     repairProgram,
-} from '../src/agent/code-repair.js';
+} from '@u2ai/shared/code-repair';
 
 test('the law of three attempts is three', () => {
     assert.equal(CODE_REPAIR_ATTEMPTS, 3);

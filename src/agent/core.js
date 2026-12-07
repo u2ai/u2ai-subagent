@@ -32,7 +32,7 @@ import { normalizeSpec, specBudget, specFiles, specGoal, specMemory, specModel, 
 import { maxOutputFor, writeBudgetFor } from '../config/profiles.js';
 import { FLAG_CANCEL, readSharedBlock } from '@u2ai/shared/shared';
 import { buildModelBody, createModelClient } from '../openai/client.js';
-import { codeModeToolSpec, codeModeInstruction, CODE_MODE_TOOL } from './code-mode.js';
+import { codeModeToolSpec, codeModeInstruction, CODE_MODE_TOOL } from '@u2ai/shared/agent-code-mode';
 import { toolSpecOf } from './tools.js';
 import { schemaProblems } from './schemas.js';
 import { dataOfNamespaces, roleContractOf, toolRegistry } from '../config/namespaces.js';
