@@ -11,7 +11,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
-import { mkdtemp, rm, readFile } from 'node:fs/promises';
+import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises';
 
 import { runSubAgent } from '../src/agent/core.js';
 import { backRequestOf, contentOf } from '../src/agent/gate.js';
@@ -84,6 +84,11 @@ test('the gate of a sub-agent writes the file the model asked for', async () => 
             },
             client,
             onCall: async (call) => {
+                // **Чтение для патча.** Файла ещё нет — ответ пустой, и обратный запрос
+                // пишет файл целиком.
+                if (call.name === 'read_for_patch') {
+                    return '';
+                }
                 if (call.name === 'write_file') {
                     const { writeFile } = await import('node:fs/promises');
                     await writeFile(path.join(root, call.arguments.path), call.arguments.content, 'utf8');
@@ -98,6 +103,84 @@ test('the gate of a sub-agent writes the file the model asked for', async () => 
         assert.equal(report.ok, true);
         // Отчёт говорит, что файл записан.
         assert.match(report.report, /note\.txt|written/i);
+    } finally {
+        await rm(root, { recursive: true, force: true });
+    }
+});
+
+test('the back request of an existing file is a patch: the house sends the place and applies the answer', async () => {
+    // **Настоящий патч.** Файл есть — дом шлёт модели место, модель отвечает
+    // изменёнными строками, дом вклеивает их на место.
+    const root = await mkdtemp(path.join(os.tmpdir(), 'ai-subagent-back-patch-'));
+    try {
+        await writeFile(path.join(root, 'note.txt'), 'the first line\nthe second line\nthe third line\n', 'utf8');
+        let turn = 0;
+        let asked = null;
+        const client = {
+            config: { model: 'test-model', effort: 'low' },
+            async request(body) {
+                turn += 1;
+                if (turn === 1) {
+                    return parseModelAnswer({
+                        status: 'completed',
+                        output: [{
+                            type: 'function_call',
+                            id: 'fc-1',
+                            call_id: 'c-1',
+                            name: 'write_ready',
+                            arguments: JSON.stringify({
+                                path: 'note.txt',
+                                prompt: 'The note of the project.',
+                            }),
+                        }],
+                    });
+                }
+                if (turn === 2) {
+                    // Узкий запрос: модель отвечает куском — и говорит, какие строки
+                    // меняет.
+                    asked = body;
+                    return parseModelAnswer({
+                        status: 'completed',
+                        output: [{
+                            type: 'message',
+                            content: [{ type: 'output_text', text: '@@ 2-2 @@\nthe second line, changed\n' }],
+                        }],
+                    });
+                }
+                return parseModelAnswer({ status: 'completed', output_text: 'The note is changed.' });
+            },
+        };
+        const report = await runSubAgent({
+            spec: {
+                role: { name: 'coder', tools: ['read_file', 'write_file'] },
+                goal: 'Change the note.',
+                files: ['note.txt'],
+                rights: { cwd: root },
+            },
+            client,
+            onCall: async (call) => {
+                if (call.name === 'read_for_patch') {
+                    // Родитель читает файл — сырым текстом.
+                    return await readFile(path.join(root, call.arguments.path), 'utf8');
+                }
+                if (call.name === 'write_file') {
+                    await writeFile(path.join(root, call.arguments.path), call.arguments.content, 'utf8');
+                    return `Written ${call.arguments.path}.`;
+                }
+                return 'ok';
+            },
+        });
+
+        // Файл на диске — и изменена **только** вторая строка.
+        assert.equal(
+            await readFile(path.join(root, 'note.txt'), 'utf8'),
+            'the first line\nthe second line, changed\nthe third line\n',
+        );
+        assert.equal(report.ok, true);
+        // Узкий запрос нёс место файла с номерами строк — и просит кусок, а не файл.
+        const input = JSON.stringify(asked?.input ?? []);
+        assert.match(input, /2\| the second line/);
+        assert.match(String(asked?.instructions ?? ''), /@@ 12-18 @@/);
     } finally {
         await rm(root, { recursive: true, force: true });
     }

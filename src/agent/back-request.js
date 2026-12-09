@@ -19,6 +19,8 @@
  * @changed 2026-11-30 Обратный запрос: ворота пишут файл сами, по словам модели.
  */
 
+import { applyHunks, hunksOf, numberedLines } from '@u2ai/shared/fs-file-state';
+
 /**
  * How many back requests a sub-agent may make.
  *
@@ -29,11 +31,32 @@ export const BACK_REQUEST_LIMIT = 3;
 /**
  * The instructions of the narrow request: write one file and answer with its text.
  *
- * @param {{ path?: string, goal?: string, files?: string[] }} request
+ * @param {{ path?: string, goal?: string, files?: string[], patch?: boolean }} request
  * @returns {string}
  * @ai.hint pure
  */
-function instructionsOf({ path = '', goal = '', files = [] } = {}) {
+function instructionsOf({ path = '', goal = '', files = [], patch = false } = {}) {
+    if (patch) {
+        // **Настоящий патч.** Файл есть — модель отвечает не всем файлом, а куском:
+        // она говорит, какие строки заменяет, и даёт их новый текст. Дом вклеивает
+        // кусок на место, и остальное файла остаётся как было.
+        const lines = [
+            'You change part of one file of a project and answer with the changed part.',
+            '',
+            '- The answer is the **new text of the lines you replace** — nothing else:',
+            '  no preamble, no explanation, no markdown fence around it.',
+            '- Begin the answer with the range of the lines you replace: `@@ 12-18 @@`, and',
+            '  then the new text of those lines. Several ranges are allowed: one `@@` header',
+            '  per range, the ranges in the order of the file.',
+            '- The host applies the ranges to the file: the lines you did not name stay as',
+            '  they are. Do not answer with the whole file — only with the changed lines.',
+        ];
+        if (path) lines.push('', `- The file is \`${path}\`.`);
+        const owned = (Array.isArray(files) ? files : []).map((item) => String(item ?? '').trim()).filter(Boolean);
+        if (owned.length) lines.push(`- The work owns: ${owned.join(', ')}.`);
+        if (goal) lines.push('', '## The goal of the work', goal);
+        return lines.join('\n');
+    }
     const lines = [
         'You write one file of a project and answer with its whole text.',
         '',
@@ -55,12 +78,18 @@ function instructionsOf({ path = '', goal = '', files = [] } = {}) {
 /**
  * The task of the narrow request: what the file must contain.
  *
- * @param {{ path?: string, prompt?: string }} request
+ * @param {{ path?: string, prompt?: string, current?: string }} request
  * @returns {string}
  * @ai.hint pure
  */
-function inputOf({ path = '', prompt = '' } = {}) {
-    return ['## The file', `- path: ${path}`, '', '## What the file must contain', prompt].join('\n');
+function inputOf({ path = '', prompt = '', current = '' } = {}) {
+    const lines = ['## The file', `- path: ${path}`, '', '## What the file must contain', prompt];
+    if (current) {
+        lines.push('', '## The file as it is now');
+        lines.push('', 'The lines of the file, with their numbers:');
+        lines.push('', current);
+    }
+    return lines.join('\n');
 }
 
 /**
@@ -85,6 +114,7 @@ export async function runBackRequest({
     files = [],
     budget = null,
     signal = null,
+    read = null,
     write = null,
 } = {}) {
     const rel = String(path ?? '').trim();
@@ -95,12 +125,34 @@ export async function runBackRequest({
     if (!client?.request) {
         return { ok: false, path: rel, content: '', bytes: 0, answer: '', error: 'This run has no client for the model.' };
     }
+    // **Что там.** Файл есть — и это настоящий патч: дом шлёт модели место, модель
+    // отвечает изменёнными строками, дом вклеивает их на место.
+    let current = '';
+    if (typeof read === 'function') {
+        try {
+            current = String(await read(rel) ?? '');
+        } catch {
+            current = '';
+        }
+    }
+    const patch = Boolean(current.trim());
+    const total = current ? current.split(/\r?\n/).length : 0;
     let answer;
     try {
         answer = await client.request({
             model: model ?? client?.config?.model ?? null,
-            instructions: instructionsOf({ path: rel, goal, files }),
-            input: [{ role: 'user', content: [{ type: 'input_text', text: inputOf({ path: rel, prompt: ask }) }] }],
+            instructions: instructionsOf({ path: rel, goal, files, patch }),
+            input: [{
+                role: 'user',
+                content: [{
+                    type: 'input_text',
+                    text: inputOf({
+                        path: rel,
+                        prompt: ask,
+                        current: patch ? numberedLines(current.split(/\r?\n/), 1) : '',
+                    }),
+                }],
+            }],
             tools: [],
             maxOutputTokens: Number.isSafeInteger(budget) && budget > 0 ? budget : null,
         }, { signal });
@@ -121,10 +173,14 @@ export async function runBackRequest({
                 : 'The model answered with no text of the file.',
         };
     }
+    // **Куски ответа.** Модель говорит, какие строки меняет, и даёт их новый текст.
+    // Ответ без заголовков — это замена всего файла.
+    const hunks = patch ? hunksOf(content, { from: 1, to: total }) : null;
+    const text = patch ? applyHunks(current, hunks) : content;
     let note = '';
     if (typeof write === 'function') {
         try {
-            note = String(await write(rel, content) ?? '');
+            note = String(await write(rel, text, { mode: patch ? 'patch' : 'whole', hunks }) ?? '');
         } catch (error) {
             return {
                 ok: false,
@@ -139,10 +195,12 @@ export async function runBackRequest({
     return {
         ok: true,
         path: rel,
-        content,
-        bytes: Buffer.byteLength(content, 'utf8'),
+        content: text,
+        bytes: Buffer.byteLength(text, 'utf8'),
         answer: note,
         error: null,
+        mode: patch ? 'patch' : 'whole',
+        hunks,
     };
 }
 

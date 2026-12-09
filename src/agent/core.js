@@ -452,6 +452,12 @@ export async function runSubAgent({ spec: rawSpec, client: given = null, onCall 
                     files: specFiles(spec),
                     budget: writeBudget,
                     signal,
+                    // **Что там.** Родитель читает файл — сырым текстом: из него дом сам
+                    // соберёт ответ модели и вклеит кусок на место.
+                    read: async (rel) => await onCall?.({
+                        name: 'read_for_patch',
+                        arguments: { path: rel },
+                    }),
                     write: async (rel, content) => {
                         const answer = await onCall?.({
                             name: 'write_file',
