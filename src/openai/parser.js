@@ -7,12 +7,24 @@
  *   it speaks in terms of a turn: the text the model said, the tools it asked for and the
  *   parts it attached.
  *
- * @depends none
+ *   The house reads the answers of the model the same way everywhere: the shared layer
+ *   (`@u2ai/shared/openai-responses`) knows the wire, and this module is the face of it
+ *   for the sub-agent — the shape the loop of the sub-agent reads.
+ *
+ * @depends @u2ai/shared/openai-responses
  * @usedBy openai/client
  * @exports parseModelAnswer, textPart, imagePart, modelToolCalls, modelText
  * @ai.tags subagent, openai, parser
  * @ai.hint pure
  */
+
+import {
+    extractToolCalls,
+    imagePart as sharedImagePart,
+    outputText,
+    parseResponse,
+    textPart as sharedTextPart,
+} from '@u2ai/shared/openai-responses';
 
 import { textOf } from '../shared/utils.js';
 
@@ -24,7 +36,7 @@ import { textOf } from '../shared/utils.js';
  * @ai.hint pure
  */
 export function textPart(text) {
-    return { type: 'input_text', text: textOf(text) };
+    return sharedTextPart(text);
 }
 
 /**
@@ -36,38 +48,21 @@ export function textPart(text) {
  * @ai.hint pure
  */
 export function imagePart(bytes, mime = 'image/png') {
-    const data = Buffer.isBuffer(bytes) ? bytes.toString('base64') : Buffer.from(bytes).toString('base64');
-    return { type: 'input_image', image_url: `data:${mime};base64,${data}` };
+    return sharedImagePart(bytes, mime);
 }
 
 /**
  * The calls of the tools the model asked for.
+ *
+ * The id of the call is the id of the item: it is stable from the beginning of the call
+ * to its end, so the beginning and the end of one call never met under two names.
  * @param {object} raw the answer of the API
  * @returns {Array<{ id: string|null, callId: string|null, name: string, arguments: object, raw: string }>}
  * @exports
  * @ai.hint pure
  */
 export function modelToolCalls(raw = {}) {
-    const out = [];
-    for (const item of Array.isArray(raw?.output) ? raw.output : []) {
-        if (item?.type !== 'function_call') continue;
-        const args = textOf(item.arguments) || '{}';
-        let parsed = null;
-        try {
-            parsed = JSON.parse(args);
-        } catch {
-            parsed = null;
-        }
-        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) parsed = {};
-        out.push({
-            id: item.id ?? null,
-            callId: item.call_id ?? null,
-            name: textOf(item.name),
-            arguments: parsed,
-            raw: args,
-        });
-    }
-    return out;
+    return extractToolCalls(raw);
 }
 
 /**
@@ -78,18 +73,7 @@ export function modelToolCalls(raw = {}) {
  * @ai.hint pure
  */
 export function modelText(raw = {}) {
-    const direct = textOf(raw?.output_text);
-    if (direct) return direct;
-    const parts = [];
-    for (const item of Array.isArray(raw?.output) ? raw.output : []) {
-        if (item?.type !== 'message') continue;
-        for (const part of Array.isArray(item?.content) ? item.content : []) {
-            if (part?.type !== 'output_text') continue;
-            const text = textOf(part?.text);
-            if (text) parts.push(text);
-        }
-    }
-    return parts.join('\n');
+    return textOf(raw?.output_text) || outputText(raw);
 }
 
 /**
@@ -101,14 +85,15 @@ export function modelText(raw = {}) {
  * @ai.hint pure
  */
 export function parseModelAnswer(raw = {}) {
+    const parsed = parseResponse(raw);
     return {
-        id: raw?.id ?? null,
-        status: textOf(raw?.status) || 'completed',
-        model: raw?.model ?? null,
-        text: modelText(raw),
-        toolCalls: modelToolCalls(raw),
-        refusal: textOf(raw?.error?.message),
-        error: raw?.error ?? null,
-        raw,
+        id: parsed.id,
+        status: parsed.status,
+        model: parsed.model,
+        text: parsed.text,
+        toolCalls: parsed.toolCalls,
+        refusal: parsed.refusal || textOf(raw?.error?.message),
+        error: parsed.error,
+        raw: parsed.raw,
     };
 }

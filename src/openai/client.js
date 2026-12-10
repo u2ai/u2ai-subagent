@@ -19,6 +19,7 @@
  */
 
 import { setTimeout as sleep } from 'node:timers/promises';
+import { buildResponsesBody } from '@u2ai/shared/openai-responses';
 import { intOf, textOf } from '../shared/utils.js';
 import { parseModelAnswer, textPart, imagePart } from './parser.js';
 
@@ -79,41 +80,31 @@ export function retryDelayMs(attempt, retryAfter = null) {
  * @ai.hint pure
  */
 export function buildModelBody(request = {}) {
-    const body = { model: textOf(request.model) };
-    const instructions = textOf(request.instructions).trim();
-    if (instructions) body.instructions = instructions;
-    body.input = Array.isArray(request.input) ? request.input : [];
     const tools = Array.isArray(request.tools) ? request.tools.filter((tool) => tool && tool.name) : [];
     const schema = request.schema && typeof request.schema === 'object' ? request.schema : null;
     const schemaName = textOf(request.schemaName) || 'response';
-    if (schema) {
-        const asked = textOf(request.schemaChannel).trim().toLowerCase();
-        const channel = asked === 'tool' || asked === 'format'
-            ? asked
-            : (tools.length ? 'tool' : 'format');
-        if (channel === 'format') {
-            // The rule of the text: the model answers with the text of the answer.
-            body.text = { format: { type: 'json_schema', name: schemaName, schema, strict: true } };
-        } else {
-            tools.push({
-                type: 'function',
-                name: schemaName,
-                description: 'Submit the final answer. Call this tool exactly once, with the complete answer; do not answer in prose.',
-                parameters: schema,
-                strict: true,
-            });
-        }
-    }
-    if (tools.length) body.tools = tools;
-    const reasoning = {};
-    if (request.effort) reasoning.effort = request.effort;
-    if (request.summary) reasoning.summary = request.summary;
-    if (Object.keys(reasoning).length) body.reasoning = reasoning;
-    if (Number.isInteger(request.maxOutputTokens) && request.maxOutputTokens > 0) {
-        body.max_output_tokens = request.maxOutputTokens;
-    }
-    if (request.store) body.store = true;
-    return body;
+    const asked = textOf(request.schemaChannel).trim().toLowerCase();
+    // The channel of the schema: `tool` puts it in the tools of the request, `format` makes
+    // it the rule of the text, and anything else picks the door that fits the role: a role
+    // with other tools needs the schema to be a tool as well, or the model answers with the
+    // skeleton of the schema instead of doing the work.
+    const channel = asked === 'tool' || asked === 'format'
+        ? asked
+        : (tools.length ? 'tool' : 'format');
+    return buildResponsesBody({
+        model: textOf(request.model),
+        instructions: textOf(request.instructions),
+        input: Array.isArray(request.input) ? request.input : [],
+        tools,
+        schema,
+        schemaName,
+        schemaChannel: channel,
+        strict: true,
+        effort: request.effort ?? null,
+        summary: request.summary ?? null,
+        maxOutputTokens: Number.isInteger(request.maxOutputTokens) ? request.maxOutputTokens : null,
+        store: request.store === true,
+    });
 }
 
 /**
