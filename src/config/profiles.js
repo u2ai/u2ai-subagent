@@ -14,6 +14,9 @@
  *   - MiniMax M3.1 Flash — 1M tokens of context (4 MiB of text) and 512K of output.
  *   - Gemini 4 Hydrogen — 1M tokens of context (4 MiB of text) and 64K of output.
  *   - Kimi K3.1 Pro — 1M tokens of context (4 MiB of text) and 944K of output.
+ *   - DeepSeek V4.1 Flash 1214 — 1M tokens of context (4 MiB of text) and 393K of output.
+ *     A sub-agent answers with the model of the run, and the run may answer on the DeepSeek
+ *     of the agent.
  *   - The GPT family of the house — 1M tokens of context and 128K of output.
  *
  *   A model that is not in the table gets **no cap of its own**: the parent of a sub-agent
@@ -42,6 +45,7 @@ export const MODEL_PROFILES = Object.freeze({
     'minimax/minimax-m3.1-flash': { window: 1024 * 1024 * 4, maxOutput: 512 * 1024 },
     'google/gemini-4-hydrogen': { window: 1024 * 1024 * 4, maxOutput: 64 * 1024 },
     'moonshotai/kimi-k3.1-pro': { window: 1024 * 1024 * 4, maxOutput: 944_000 },
+    'deepseek/deepseek-v4.1-flash-1214': { window: 1024 * 1024 * 4, maxOutput: 393_000 },
     'openai/gpt-6.2-sol': { window: GPT_WINDOW * 4, maxOutput: GPT_MAX_OUTPUT },
     'openai/gpt-6.1-sol': { window: GPT_WINDOW * 4, maxOutput: GPT_MAX_OUTPUT },
     'openai/gpt-6.1-terra': { window: GPT_WINDOW * 4, maxOutput: GPT_MAX_OUTPUT },

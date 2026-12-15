@@ -20,6 +20,8 @@ test('the table of the house knows the cap of the output of the text models', ()
     assert.equal(MODEL_PROFILES['google/gemini-4-hydrogen'].maxOutput, 65_536);
     assert.equal(MODEL_PROFILES['minimax/minimax-m3.1-flash'].maxOutput, 524_288);
     assert.equal(MODEL_PROFILES['moonshotai/kimi-k3.1-pro'].maxOutput, 944_000);
+    // The DeepSeek of the agent: a sub-agent answers with the model of the run.
+    assert.equal(MODEL_PROFILES['deepseek/deepseek-v4.1-flash-1214'].maxOutput, 393_000);
     // A model of the table: its own cap.
     assert.equal(getModelProfile('google/gemini-4-hydrogen').maxOutput, 65_536);
     // The parent knows a model better than the table: its cap wins.
