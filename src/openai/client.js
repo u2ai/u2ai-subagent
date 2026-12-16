@@ -102,6 +102,15 @@ export function buildModelBody(request = {}) {
         strict: true,
         effort: request.effort ?? null,
         summary: request.summary ?? null,
+        // The gateway switches of the model: the reasoning text of the answer and the strict
+        // JSON schema. RouterAI names them `include_reasoning` and `structured_outputs`;
+        // the host that does not know one drops it by name in the client of the package.
+        includeReasoning: true,
+        structuredOutputs: true,
+        // The choice of the tools: the model is free to call the tools it has, and several
+        // calls in one turn are allowed.
+        toolChoice: tools.length ? 'auto' : null,
+        parallelToolCalls: tools.length ? true : null,
         maxOutputTokens: Number.isInteger(request.maxOutputTokens) ? request.maxOutputTokens : null,
         store: request.store === true,
     });

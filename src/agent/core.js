@@ -598,7 +598,7 @@ export async function runSubAgent({ spec: rawSpec, client: given = null, onCall 
             for (const result of turn.results) {
                 const call = result.call;
                 const answerOfTool = textOf(result.output);
-                const callId = call.callId ?? call.id ?? `${call.name}-${written.length}`;
+                const callId = call.apiCallId ?? call.callId ?? call.id ?? `${call.name}-${written.length}`;
                 // The call of the schema is the answer of the role: it goes into the
                 // conversation as it is, and it carries no output of a tool.
                 if (result.answer) {
