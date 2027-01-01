@@ -37,6 +37,7 @@ import { toolSpecOf } from './tools.js';
 import { schemaProblems } from './schemas.js';
 import { dataOfNamespaces, roleContractOf, toolRegistry } from '../config/namespaces.js';
 import { parseData } from '@u2ai/shared/formats';
+import { encodeForModel } from '@u2ai/shared/model-format';
 import { openMemory } from './memory.js';
 import { textPart } from '../openai/parser.js';
 import { MAX_ASSET_BYTES, assetPart, scrubDataUrls } from '@u2ai/shared/data-urls';
@@ -248,7 +249,7 @@ export async function subAgentTurn({
         // data beside its text, and a plain text is read as data when it holds it.
         const answerOfTool = bytes
             ? textOf(output?.text)
-            : textOf(output);
+            : toolTextOf(output);
         const dataOfTool = bytes
             ? null
             : dataOfAnswer(output, answerOfTool);
@@ -260,6 +261,27 @@ export async function subAgentTurn({
         });
     }
     return { answer, calls, results };
+}
+
+/**
+ * The text of the answer of a tool, in the format that is most advantageous for the model.
+ *
+ * A string answer is passed as it is. An object answer is written in the format of its
+ * shape — TOON on a uniform table, JSON5 on nested data, JSON otherwise — so the model
+ * reads the structure without paying for the braces and quotes of JSON.
+ * @param {unknown} output the answer of the tool
+ * @returns {string}
+ * @ai.hint pure
+ */
+function toolTextOf(output) {
+    if (typeof output === 'string') return output;
+    if (!output || typeof output !== 'object') return textOf(output);
+    if (typeof output.text === 'string') return output.text;
+    try {
+        return encodeForModel(output).text;
+    } catch {
+        return textOf(output);
+    }
 }
 
 /**
@@ -290,7 +312,6 @@ function dataOfAnswer(output, text) {
     }
     const raw = String(text ?? '').trim();
     if (!raw) return null;
-    if (!raw.startsWith('{') && !raw.startsWith('[')) return null;
     const parsed = parseData(raw);
     if (!parsed.ok) return null;
     return parsed.value && typeof parsed.value === 'object' ? parsed.value : null;

@@ -29,6 +29,16 @@ test('the instructions tell the model to answer with the code alone', () => {
     assert.match(note, /attempt 2 of 3/);
 });
 
+test('the repair of a MoonBit program asks for MoonBit', () => {
+    const note = codeRepairInstructions({ attempt: 2, language: 'moonbit' });
+    assert.match(note, /MoonBit/);
+    assert.match(note, /call_tool/);
+    const input = codeRepairInput({ code: 'let x =', language: 'moonbit' });
+    assert.match(input, /```moonbit/);
+    const coffee = codeRepairInstructions({ attempt: 2, language: 'coffee' });
+    assert.match(coffee, /CoffeeScript 2/);
+});
+
 test('the input carries the program, the cause and the output', () => {
     const input = codeRepairInput({
         code: 'return 1;',
