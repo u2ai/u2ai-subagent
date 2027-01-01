@@ -45,6 +45,18 @@ test('the repair of a MoonBit program asks for MoonBit', () => {
     assert.match(jsox, /JSOX/);
     assert.match(jsox, /data document/);
     assert.match(codeRepairInput({ code: '{a:1}', language: 'jsox' }), /```jsox/);
+    const assembly = codeRepairInstructions({ attempt: 2, language: 'assemblyscript' });
+    assert.match(assembly, /AssemblyScript/);
+    assert.match(assembly, /WebAssembly/);
+    assert.match(codeRepairInput({ code: 'export function main(): i64 { return 1; }', language: 'assemblyscript' }), /```assemblyscript/);
+    const blood = codeRepairInstructions({ attempt: 2, language: 'blood' });
+    assert.match(blood, /Blood/);
+    assert.match(blood, /namespace codemode/);
+    assert.match(codeRepairInput({ code: 'namespace codemode', language: 'blood' }), /```blood/);
+    const typescript = codeRepairInstructions({ attempt: 2, language: 'typescript' });
+    assert.match(typescript, /TypeScript/);
+    assert.match(typescript, /async function/);
+    assert.match(codeRepairInput({ code: 'const x: number = 1;', language: 'ts' }), /```ts/);
 });
 
 test('the input carries the program, the cause and the output', () => {
