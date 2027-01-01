@@ -65,6 +65,51 @@ test('the body of a request carries the model and the tools', () => {
     assert.equal(body.reasoning.effort, 'high');
 });
 
+test('the model of the sub-agent is tried under its bare name when the host refuses the prefixed one', async () => {
+    const seen = [];
+    const client = createModelClient({
+        model: 'openai/gpt-6.1-terra',
+        baseURL: 'https://epic.test/v1',
+        apiKey: 'k',
+        retries: 0,
+        fetchImpl: async (url, init) => {
+            const body = JSON.parse(init.body);
+            seen.push(body.model);
+            if (body.model === 'openai/gpt-6.1-terra') {
+                return {
+                    ok: false,
+                    status: 404,
+                    async text() {
+                        return JSON.stringify({
+                            error: {
+                                message: 'Запрошенная модель не найдена',
+                                type: 'invalid_request_error',
+                                param: 'model',
+                                code: 'model_not_found',
+                            },
+                        });
+                    },
+                };
+            }
+            return {
+                ok: true,
+                status: 200,
+                async text() {
+                    return JSON.stringify({
+                        id: 'resp-1',
+                        status: 'completed',
+                        output: [{ type: 'message', content: [{ type: 'output_text', text: 'bare ok' }] }],
+                    });
+                },
+            };
+        },
+    });
+    const body = buildModelBody({ model: 'openai/gpt-6.1-terra', input: [{ role: 'user', content: [{ type: 'input_text', text: 'hi' }] }] });
+    const answer = await client.request(body);
+    assert.equal(answer.text, 'bare ok');
+    assert.deepEqual(seen, ['openai/gpt-6.1-terra', 'gpt-6.1-terra']);
+});
+
 test('the answer of the model is read as text and as calls', () => {
     const answer = parseModelAnswer({
         id: 'resp-1',

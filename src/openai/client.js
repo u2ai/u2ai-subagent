@@ -19,6 +19,7 @@
  */
 
 import { setTimeout as sleep } from 'node:timers/promises';
+import { isModelRefusal } from '@u2ai/shared/openai-errors';
 import { buildResponsesBody } from '@u2ai/shared/openai-responses';
 import { intOf, textOf } from '../shared/utils.js';
 import { parseModelAnswer, textPart, imagePart } from './parser.js';
@@ -34,6 +35,8 @@ export class ModelError extends Error {
         this.name = 'ModelError';
         this.status = Number.isInteger(info.status) ? info.status : null;
         this.retriable = info.retriable === true;
+        this.apiCode = info.apiCode ?? null;
+        this.param = info.param ?? null;
     }
 }
 
@@ -150,10 +153,15 @@ export async function modelRequest({ baseURL, apiKey, body, timeoutMs = 0, signa
             parsed = null;
         }
         if (!answer.ok) {
-            const detail = textOf(parsed?.error?.message) || textOf(parsed?.message) || text.slice(0, 400);
+            const details = parsed && typeof parsed === 'object' && parsed.error && typeof parsed.error === 'object'
+                ? parsed.error
+                : {};
+            const detail = textOf(details.message) || textOf(parsed?.message) || text.slice(0, 400);
             throw new ModelError(`The model refused the request (${answer.status}): ${detail}`, {
                 status: answer.status,
                 retriable: RETRIABLE.has(answer.status),
+                apiCode: details.code ?? null,
+                param: details.param ?? null,
             });
         }
         if (!parsed) throw new ModelError('The model answered with something that is not JSON.', { retriable: false });
@@ -203,23 +211,41 @@ export function createModelClient(config = {}) {
          */
         async request(request, options = {}) {
             let last = null;
-            for (let attempt = 0; attempt <= settings.retries; attempt += 1) {
+            const requestedModel = textOf(request?.model).trim();
+            const models = [requestedModel];
+            if (requestedModel.includes('/')) {
+                const bare = requestedModel.slice(requestedModel.indexOf('/') + 1);
+                if (bare && !models.includes(bare)) models.push(bare);
+            }
+            let modelAt = 0;
+            let body = request;
+            let attempt = 0;
+            for (;;) {
                 try {
                     return await modelRequest({
                         baseURL: settings.baseURL,
                         apiKey: settings.apiKey,
-                        body: request,
+                        body,
                         timeoutMs: settings.timeoutMs,
                         signal: options.signal ?? null,
                         fetchImpl: settings.fetchImpl,
                     });
                 } catch (error) {
                     last = error;
+                    // A host may know the model only under its bare name (`gpt-6.1-terra`
+                    // instead of `openai/gpt-6.1-terra`): the other name is tried before the
+                    // failure is given to the caller.
+                    if (isModelRefusal(error) && modelAt + 1 < models.length) {
+                        modelAt += 1;
+                        body = { ...request, model: models[modelAt] };
+                        attempt = 0;
+                        continue;
+                    }
                     if (!error?.retriable || attempt >= settings.retries) throw error;
-                    await sleep(retryDelayMs(attempt));
+                    attempt += 1;
+                    await sleep(retryDelayMs(attempt - 1));
                 }
             }
-            throw last ?? new ModelError('The model did not answer.');
         },
     };
 }
