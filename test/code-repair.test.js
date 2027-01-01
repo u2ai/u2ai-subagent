@@ -37,6 +37,14 @@ test('the repair of a MoonBit program asks for MoonBit', () => {
     assert.match(input, /```moonbit/);
     const coffee = codeRepairInstructions({ attempt: 2, language: 'coffee' });
     assert.match(coffee, /CoffeeScript 2/);
+    const civet = codeRepairInstructions({ attempt: 2, language: 'civet' });
+    assert.match(civet, /Civet/);
+    assert.match(civet, /async function/);
+    assert.match(codeRepairInput({ code: 'x := 1', language: 'civet' }), /```civet/);
+    const jsox = codeRepairInstructions({ attempt: 2, language: 'jsox' });
+    assert.match(jsox, /JSOX/);
+    assert.match(jsox, /data document/);
+    assert.match(codeRepairInput({ code: '{a:1}', language: 'jsox' }), /```jsox/);
 });
 
 test('the input carries the program, the cause and the output', () => {
