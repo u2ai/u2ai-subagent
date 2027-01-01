@@ -70,17 +70,25 @@ export const DEFAULT_OUTPUT = Object.freeze({
  * API of the parent instead of looking for one of its own.
  *
  * @param {unknown} value the model of the spec
- * @returns {{ model: string, baseURL: string, apiKey: string, effort: string|null,
- *   summary: string|null, retries: number, timeoutMs: number }}
+ * @returns {{ model: string, baseURL: string, apiKey: string,
+ *   backends: Array<{ baseURL: string, apiKey: string }>,
+ *   effort: string|null, summary: string|null, retries: number, timeoutMs: number }}
  * @exports
  * @ai.hint pure
  */
 export function normalizeModel(value) {
     const source = recordOf(value);
+    const backends = [];
+    for (const entry of Array.isArray(source.backends) ? source.backends : []) {
+        const baseURL = textOf(entry?.baseURL).trim();
+        if (!baseURL || backends.some((item) => item.baseURL === baseURL)) continue;
+        backends.push({ baseURL, apiKey: textOf(entry?.apiKey).trim() });
+    }
     return {
         model: textOf(source.model).trim(),
         baseURL: textOf(source.baseURL).trim(),
         apiKey: textOf(source.apiKey).trim(),
+        backends,
         effort: textOf(source.effort).trim() || null,
         summary: textOf(source.summary).trim() || null,
         retries: Math.max(0, intOf(source.retries, 2)),

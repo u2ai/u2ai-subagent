@@ -19,7 +19,7 @@
  */
 
 import { setTimeout as sleep } from 'node:timers/promises';
-import { isModelRefusal } from '@u2ai/shared/openai-errors';
+import { isModelRefusal, outOfCredit } from '@u2ai/shared/openai-errors';
 import { buildResponsesBody } from '@u2ai/shared/openai-responses';
 import { intOf, textOf } from '../shared/utils.js';
 import { parseModelAnswer, textPart, imagePart } from './parser.js';
@@ -184,7 +184,8 @@ export async function modelRequest({ baseURL, apiKey, body, timeoutMs = 0, signa
  * The client retries what can be retried and gives up on what cannot: a refused request
  * stays refused, and the sub-agent has to know that the work is not done.
  *
- * @param {{ model?: string, baseURL?: string, apiKey?: string, effort?: string|null,
+ * @param {{ model?: string, baseURL?: string, apiKey?: string,
+ *   backends?: Array<{ baseURL?: string, apiKey?: string }>, effort?: string|null,
  *   summary?: string|null, retries?: number, timeoutMs?: number, fetchImpl?: Function|null }} [config]
  * @returns {{ request: Function, config: object }}
  * @exports
@@ -201,10 +202,28 @@ export function createModelClient(config = {}) {
         timeoutMs: Math.max(0, intOf(config.timeoutMs, 0)),
         fetchImpl: typeof config.fetchImpl === 'function' ? config.fetchImpl : null,
     };
+    const chain = [];
+    for (const item of Array.isArray(config.backends) ? config.backends : []) {
+        const url = textOf(item?.baseURL).trim();
+        if (!url || chain.some((entry) => entry.baseURL === url)) continue;
+        chain.push({
+            baseURL: url,
+            apiKey: textOf(item?.apiKey).trim() || (url === settings.baseURL ? settings.apiKey : ''),
+        });
+    }
+    if (settings.baseURL && !chain.some((entry) => entry.baseURL === settings.baseURL)) {
+        chain.unshift({ baseURL: settings.baseURL, apiKey: settings.apiKey });
+    }
+    settings.backends = chain;
+    const broke = new Set();
     return {
         config: settings,
         /**
          * Send the request and answer with the parsed result.
+         *
+         * Every backend of the chain is tried: a host that ran out of money is remembered for
+         * the rest of this client and skipped, and the next available aggregator takes the
+         * request. Within one host the model is also retried under its bare name.
          * @param {object} request the body of the request
          * @param {{ signal?: AbortSignal|null }} [options]
          * @returns {Promise<object>}
@@ -217,35 +236,49 @@ export function createModelClient(config = {}) {
                 const bare = requestedModel.slice(requestedModel.indexOf('/') + 1);
                 if (bare && !models.includes(bare)) models.push(bare);
             }
-            let modelAt = 0;
-            let body = request;
-            let attempt = 0;
-            for (;;) {
-                try {
-                    return await modelRequest({
-                        baseURL: settings.baseURL,
-                        apiKey: settings.apiKey,
-                        body,
-                        timeoutMs: settings.timeoutMs,
-                        signal: options.signal ?? null,
-                        fetchImpl: settings.fetchImpl,
-                    });
-                } catch (error) {
-                    last = error;
-                    // A host may know the model only under its bare name (`gpt-6.1-terra`
-                    // instead of `openai/gpt-6.1-terra`): the other name is tried before the
-                    // failure is given to the caller.
-                    if (isModelRefusal(error) && modelAt + 1 < models.length) {
-                        modelAt += 1;
-                        body = { ...request, model: models[modelAt] };
-                        attempt = 0;
-                        continue;
+            const available = settings.backends.length
+                ? settings.backends
+                : [{ baseURL: settings.baseURL, apiKey: settings.apiKey }];
+            for (const backend of available) {
+                if (broke.has(backend.baseURL)) continue;
+                let modelAt = 0;
+                let body = request;
+                let attempt = 0;
+                for (;;) {
+                    try {
+                        return await modelRequest({
+                            baseURL: backend.baseURL,
+                            apiKey: backend.apiKey,
+                            body,
+                            timeoutMs: settings.timeoutMs,
+                            signal: options.signal ?? null,
+                            fetchImpl: settings.fetchImpl,
+                        });
+                    } catch (error) {
+                        last = error;
+                        if (error?.name === 'AbortError' || error?.code === 'ABORTED'
+                            || options.signal?.aborted || /aborted/i.test(String(error?.message ?? ''))) throw error;
+                        // A host may know the model only under its bare name (`gpt-6.1-terra`
+                        // instead of `openai/gpt-6.1-terra`): the other name is tried before the
+                        // host is left behind.
+                        if (isModelRefusal(error) && modelAt + 1 < models.length) {
+                            modelAt += 1;
+                            body = { ...request, model: models[modelAt] };
+                            attempt = 0;
+                            continue;
+                        }
+                        if (outOfCredit(error)) {
+                            broke.add(backend.baseURL);
+                            break;
+                        }
+                        if (isModelRefusal(error)) break;
+                        if (!error?.retriable || attempt >= settings.retries) break;
+                        attempt += 1;
+                        await sleep(retryDelayMs(attempt - 1));
                     }
-                    if (!error?.retriable || attempt >= settings.retries) throw error;
-                    attempt += 1;
-                    await sleep(retryDelayMs(attempt - 1));
                 }
             }
+            throw last ?? new ModelError('No model backend with balance is available.', { retriable: false });
         },
     };
 }

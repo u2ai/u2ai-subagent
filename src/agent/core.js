@@ -372,6 +372,7 @@ export async function runSubAgent({ spec: rawSpec, client: given = null, onCall 
         model: specModel(spec).model,
         baseURL: specModel(spec).baseURL,
         apiKey: specModel(spec).apiKey,
+        backends: specModel(spec).backends,
         effort: specModel(spec).effort,
         summary: specModel(spec).summary,
         retries: specModel(spec).retries,

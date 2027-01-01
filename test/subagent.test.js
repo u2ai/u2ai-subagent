@@ -110,6 +110,58 @@ test('the model of the sub-agent is tried under its bare name when the host refu
     assert.deepEqual(seen, ['openai/gpt-6.1-terra', 'gpt-6.1-terra']);
 });
 
+test('the model client hands the request to the next backend when the first has no balance', async () => {
+    const seen = [];
+    const client = createModelClient({
+        model: 'openai/gpt-6.1-terra',
+        baseURL: 'https://poor.test/v1',
+        apiKey: 'p',
+        retries: 0,
+        backends: [
+            { baseURL: 'https://poor.test/v1', apiKey: 'p' },
+            { baseURL: 'https://rich.test/v1', apiKey: 'r' },
+        ],
+        fetchImpl: async (url, init) => {
+            const body = JSON.parse(init.body);
+            seen.push({ url: String(url), model: body.model });
+            if (String(url).includes('poor.test')) {
+                return {
+                    ok: false,
+                    status: 402,
+                    async text() {
+                        return JSON.stringify({ error: { message: 'Insufficient balance to run this request.' } });
+                    },
+                };
+            }
+            return {
+                ok: true,
+                status: 200,
+                async text() {
+                    return JSON.stringify({ id: 'resp-rich', status: 'completed', output_text: 'rich ok' });
+                },
+            };
+        },
+    });
+    const body = buildModelBody({ model: 'openai/gpt-6.1-terra', input: [{ role: 'user', content: [{ type: 'input_text', text: 'hi' }] }] });
+    assert.equal((await client.request(body)).text, 'rich ok');
+    assert.equal((await client.request(body)).text, 'rich ok');
+    assert.equal(seen.filter((item) => item.url.includes('poor.test')).length, 1,
+        'the host without balance is not asked again');
+    assert.equal(seen.filter((item) => item.url.includes('rich.test')).length, 2);
+    const spec = normalizeSpec({
+        model: {
+            model: 'openai/gpt-6.1-terra',
+            baseURL: 'https://poor.test/v1',
+            apiKey: 'p',
+            backends: [{ baseURL: 'https://poor.test/v1', apiKey: 'p' }, { baseURL: 'https://rich.test/v1', apiKey: 'r' }],
+        },
+    });
+    assert.deepEqual(spec.model.backends, [
+        { baseURL: 'https://poor.test/v1', apiKey: 'p' },
+        { baseURL: 'https://rich.test/v1', apiKey: 'r' },
+    ]);
+});
+
 test('the answer of the model is read as text and as calls', () => {
     const answer = parseModelAnswer({
         id: 'resp-1',
